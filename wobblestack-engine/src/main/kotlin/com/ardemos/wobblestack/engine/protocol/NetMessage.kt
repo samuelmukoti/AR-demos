@@ -133,6 +133,9 @@ sealed class NetMessage {
     data class Ping(
         override val v: Int = PROTOCOL_VERSION,
         val ts: Long,
+        /** Sender's game position (optional): lets a peer detect a lost final frame. -1 = none. */
+        val moveIndex: Int = -1,
+        val stateHash: Long = 0,
     ) : NetMessage()
 
     @Serializable
@@ -140,6 +143,9 @@ sealed class NetMessage {
     data class Pong(
         override val v: Int = PROTOCOL_VERSION,
         val ts: Long,
+        /** Sender's game position (optional): lets a peer detect a lost final frame. -1 = none. */
+        val moveIndex: Int = -1,
+        val stateHash: Long = 0,
     ) : NetMessage()
 
     @Serializable

@@ -31,7 +31,7 @@ class TowerAiTest {
                     when (pulled) {
                         is MoveResult.Ok -> {
                             state = pulled.state
-                            val placed = state.applyPlace(turn.placeSlot, turn.steadiness)
+                            val placed = state.applyPlace(turn.placeSlot)
                             when (placed) {
                                 is MoveResult.Ok -> state = placed.state
                                 is MoveResult.Collapsed -> break
@@ -110,7 +110,7 @@ class TowerAiTest {
             when (pulled) {
                 is MoveResult.Ok -> {
                     state = pulled.state
-                    val placed = state.applyPlace(turn.placeSlot, turn.steadiness)
+                    val placed = state.applyPlace(turn.placeSlot)
                     when (placed) {
                         is MoveResult.Ok -> state = placed.state
                         is MoveResult.Collapsed -> return guard
@@ -124,13 +124,17 @@ class TowerAiTest {
         return guard
     }
 
-    /** Returns the number of seats won by [a] (seat 0) over [b] (seat 1). */
+    /**
+     * Number of games won by [a] over [b], seat-balanced: [a] plays seat 0 in even games and
+     * seat 1 in odd games, so the first-move edge cancels out (review C, M11).
+     */
     private fun playSeries(a: Difficulty, b: Difficulty, games: Int, seedBase: Int): Int {
         var wins = 0
         for (i in 0 until games) {
-            val loser = playGame(a, b, (seedBase + i).toLong(), 3)
-            // loser is the seat index that toppled; a wins when the loser is seat 1.
-            if (loser == 1) wins++
+            val aFirst = i % 2 == 0
+            val loser = if (aFirst) playGame(a, b, (seedBase + i).toLong(), 3) else playGame(b, a, (seedBase + i).toLong(), 3)
+            val aSeat = if (aFirst) 0 else 1
+            if (loser != aSeat) wins++
         }
         return wins
     }
@@ -148,7 +152,7 @@ class TowerAiTest {
             when (pulled) {
                 is MoveResult.Ok -> {
                     state = pulled.state
-                    val placed = state.applyPlace(turn.placeSlot, turn.steadiness)
+                    val placed = state.applyPlace(turn.placeSlot)
                     when (placed) {
                         is MoveResult.Ok -> state = placed.state
                         is MoveResult.Collapsed -> return placed.loserSeat

@@ -23,11 +23,11 @@ class PickingAndCollapseTest {
     @Test
     fun rayThroughBlockCentreHitsThatBlock() {
         val g = TowerGame.newGame(1L, cfg, listOf("a", "b"))
-        // Level 4 is even: blocks lie along x, spread across x, fixed z. A ray along +z at
-        // the target's x hits only that block's column.
+        // Level 4 is even: long axis along x, blocks side by side across z. A ray along +x at
+        // the target's height and z travels down that block's length and hits only it.
         val target = BlockId(4, 1)
         val pose = g.blockPose(target)
-        val ray = Ray(Vec3(pose.translation.x, pose.translation.y, -0.5f), Vec3(0f, 0f, 1f))
+        val ray = Ray(Vec3(-0.5f, pose.translation.y, pose.translation.z), Vec3(1f, 0f, 0f))
         val specs = g.standingParts().map { (b, p) ->
             com.ardemos.core.logic.PartSpec(
                 id = b.id.toString(),
@@ -51,10 +51,10 @@ class PickingAndCollapseTest {
         var s = g.state
         s = (s.applyPull(BlockId(4, 1), 0.5) as MoveResult.Ok).state
         assertTrue(!s.isPresent(BlockId(4, 1)))
-        // Level 3 is odd: blocks lie along z, spread across z, all at x=0. A ray along +x at
-        // z=0 hits only the block whose z-range contains 0: level 3's middle block.
-        val pose3 = s.blockPose(BlockId(3, 1))
-        val ray = Ray(Vec3(-0.5f, pose3.translation.y, pose3.translation.z), Vec3(1f, 0f, 0f))
+        // Looking straight down through the gap at x=0, z=0: level 4's middle is gone, so the
+        // first block hit is level 3's middle (odd level: long axis z, centred at x=0).
+        val above = s.blockPose(BlockId(4, 1)).translation
+        val ray = Ray(Vec3(0f, above.y, 0f), Vec3(0f, -1f, 0f)) // start inside the gap
         val specs = s.standingBlocks().map { b ->
             com.ardemos.core.logic.PartSpec(
                 id = b.id.toString(),

@@ -6,7 +6,6 @@ import com.ardemos.wobblestack.engine.rules.RulesConfig
 import com.ardemos.wobblestack.engine.rules.TowerGame
 import com.ardemos.wobblestack.engine.stability.Move
 import com.ardemos.wobblestack.engine.stability.TowerState
-import kotlin.math.max
 
 enum class Difficulty { EASY, MEDIUM, HARD }
 
@@ -29,17 +28,22 @@ object TowerAi {
     const val EASY_STEADINESS = 0.35
     const val MEDIUM_STEADINESS = 0.60
     const val HARD_STEADINESS = 0.80
-    private const val HARD_WINDOW_POINTS = 5.0
+    private const val HARD_WINDOW_POINTS = 6.0
+    private const val HARD_OWN_RISK_WEIGHT = 2.0
 
     fun turn(state: TowerState, difficulty: Difficulty, seed: Long): AiTurn {
+        require(state.phase == TowerState.Phase.PULL && !state.collapsed) { "AI moves only at the start of a turn" }
         val pulls = state.legalPulls()
         require(pulls.isNotEmpty()) { "AI asked to move with no legal pulls" }
+        // Key every random draw on the position (not the match seed or roll) as well as the AI seed, so a VM that passes the
+        // match seed every turn still gets fresh, deterministic variety (review C, m2).
+        val s = MixHash.hashParts(seed, state.moveIndex.toLong(), state.levels.contentHashCode().toLong())
         val nonCertain = pulls.filter { state.pullRisk(it, neutralSteadiness(difficulty)) < 1.0 }
         val candidates = nonCertain.ifEmpty { pulls }
         return when (difficulty) {
-            Difficulty.EASY -> easyTurn(state, candidates, seed)
-            Difficulty.MEDIUM -> mediumTurn(state, candidates, seed)
-            Difficulty.HARD -> hardTurn(state, candidates, seed)
+            Difficulty.EASY -> easyTurn(state, candidates, s)
+            Difficulty.MEDIUM -> mediumTurn(state, candidates, s)
+            Difficulty.HARD -> hardTurn(state, candidates, s)
         }
     }
 
@@ -53,103 +57,68 @@ object TowerAi {
         Difficulty.HARD -> HARD_STEADINESS
     }
 
+    private fun pickIndex(u: Double, n: Int) = (u * n).toInt().coerceIn(0, n - 1)
+
     private fun easyTurn(state: TowerState, candidates: List<BlockId>, seed: Long): AiTurn {
         val steadiness = EASY_STEADINESS
         val risky = MixHash.unit(seed, 1) < 0.20
         val pick: BlockId = if (risky && candidates.size >= 3) {
             // The riskiest of 3 samples.
-            val i0 = (MixHash.unit(seed, 2) * candidates.size).toInt().coerceIn(0, candidates.size - 1)
-            val i1 = (MixHash.unit(seed, 3) * candidates.size).toInt().coerceIn(0, candidates.size - 1)
-            val i2 = (MixHash.unit(seed, 4) * candidates.size).toInt().coerceIn(0, candidates.size - 1)
-            listOf(candidates[i0], candidates[i1], candidates[i2])
+            listOf(2, 3, 4).map { candidates[pickIndex(MixHash.unit(seed, it), candidates.size)] }
                 .maxByOrNull { state.pullRisk(it, steadiness) }!!
         } else {
-            val u = MixHash.unit(seed, 5)
-            candidates[(u * candidates.size).toInt().coerceIn(0, candidates.size - 1)]
+            candidates[pickIndex(MixHash.unit(seed, 5), candidates.size)]
         }
-        val slot = easyPlace(state)
+        val after = state.previewPull(pick, steadiness)
+        val slots = after.legalSlots()
+        val slot = if (slots.isEmpty()) 1 else slots[pickIndex(MixHash.unit(seed, 6), slots.size)]
         return AiTurn(pick, slot, steadiness)
-    }
-
-    private fun easyPlace(state: TowerState): Int {
-        val slots = state.legalSlots()
-        if (slots.isEmpty()) return 1
-        val u = MixHash.unit(MixHash.hashString("easy-place"), state.moveIndex)
-        return slots[(u * slots.size).toInt().coerceIn(0, slots.size - 1)]
     }
 
     private fun mediumTurn(state: TowerState, candidates: List<BlockId>, seed: Long): AiTurn {
         val steadiness = MEDIUM_STEADINESS
         // Lowest own risk with small random tie-break noise.
-        val scored = candidates.map { id ->
-            val risk = state.pullRisk(id, steadiness)
-            val noise = (MixHash.unit(seed, id.index.coerceAtLeast(0) + 17) - 0.5) * 0.01
-            id to risk + noise
-        }
-        val best = scored.minByOrNull { it.second }!!.first
-        val after = (state.applyPull(best, steadiness) as? com.ardemos.wobblestack.engine.stability.MoveResult.Ok)?.state
-            ?: return AiTurn(best, state.legalSlots().firstOrNull() ?: 1, steadiness)
-        val slot = bestPlaceSlot(after)
-        return AiTurn(best, slot, steadiness)
+        val best = candidates.minByOrNull { id ->
+            state.pullRisk(id, steadiness) + (MixHash.unit(seed, id.index + 17) - 0.5) * 0.01
+        }!!
+        return AiTurn(best, bestPlaceSlot(state.previewPull(best, steadiness)), steadiness)
     }
 
+    /**
+     * Two-ply search on pure previews (no rolls are consulted, so the AI cannot see the future):
+     * among pulls near its safest, choose the turn that leaves the opponent's safest reply as
+     * risky as possible, discounted by its own pull + place risk.
+     */
     private fun hardTurn(state: TowerState, candidates: List<BlockId>, seed: Long): AiTurn {
         val steadiness = HARD_STEADINESS
         val scored = candidates.map { id -> id to state.pullRisk(id, steadiness) }
         val safest = scored.minOf { it.second }
-        val window = scored.filter { it.second <= safest + HARD_WINDOW_POINTS / 100.0 }.map { it.first }
-        // Among the window, pick the turn (pull + place) that makes the opponent's safest
-        // reply as risky as possible.
-        var bestTurn: Pair<BlockId, Int>? = null
+        val window = scored.filter { it.second <= safest + HARD_WINDOW_POINTS / 100.0 }
+        var best: AiTurn? = null
         var bestValue = Double.NEGATIVE_INFINITY
-        for (id in window) {
-            val after = state.applyPull(id, steadiness)
-            val placeResult = when (after) {
-                is com.ardemos.wobblestack.engine.stability.MoveResult.Ok -> after.state
-                else -> continue
-            }
-            val slot = bestPlaceSlot(placeResult)
-            val placed = placeResult.applyPlace(slot, steadiness)
-            val afterPlace = (placed as? com.ardemos.wobblestack.engine.stability.MoveResult.Ok)?.state
-                ?: continue
-            // Opponent's safest reply next turn.
-            val replies = afterPlace.legalPulls()
-            val oppValue = if (replies.isEmpty()) {
-                Double.MAX_VALUE // opponent cannot move: they lose, great for us
-            } else {
-                replies.minOf { r -> afterPlace.pullRisk(r, HARD_STEADINESS) }
-            }
-            // Prefer high opponent risk; tie-break by our own low risk (already in window).
-            val value = oppValue
-            if (value > bestValue) {
-                bestValue = value
-                bestTurn = id to slot
+        for ((id, ownPull) in window) {
+            val held = state.previewPull(id, steadiness)
+            for (slot in held.legalSlots()) {
+                val ownPlace = held.placeRisk(slot)
+                if (ownPlace >= 1.0) continue
+                val next = held.previewPlace(slot) ?: continue
+                val replies = next.legalPulls()
+                val oppSafest = if (replies.isEmpty()) 1.0 else replies.minOf { next.pullRisk(it, MEDIUM_STEADINESS) }
+                val noise = (MixHash.unit(seed, id.index * 7 + slot) - 0.5) * 1e-4
+                val value = oppSafest - HARD_OWN_RISK_WEIGHT * (ownPull + ownPlace) + noise
+                if (value > bestValue) { bestValue = value; best = AiTurn(id, slot, steadiness) }
             }
         }
-        val (pick, slot) = bestTurn ?: run {
-            val id = window.first()
-            val after = state.applyPull(id, steadiness)
-            val placeResult = (after as? com.ardemos.wobblestack.engine.stability.MoveResult.Ok)?.state ?: state
-            id to bestPlaceSlot(placeResult)
-        }
-        return AiTurn(pick, slot, steadiness)
+        return best ?: window.first().first.let { id -> AiTurn(id, bestPlaceSlot(state.previewPull(id, steadiness)), steadiness) }
     }
 
-    /** Slot that leaves the highest margin after the place. */
-    private fun bestPlaceSlot(state: TowerState): Int {
-        val slots = state.legalSlots()
+    /** Slot that leaves the highest margin after the place (pure preview, no roll). */
+    private fun bestPlaceSlot(held: TowerState): Int {
+        val slots = held.legalSlots()
         if (slots.isEmpty()) return 1
-        var bestSlot = slots.first()
-        var bestMargin = Double.NEGATIVE_INFINITY
-        for (s in slots) {
-            val r = state.applyPlace(s)
-            val m = (r as? com.ardemos.wobblestack.engine.stability.MoveResult.Ok)?.state?.margin()
-                ?: Double.NEGATIVE_INFINITY
-            if (m > bestMargin) {
-                bestMargin = m
-                bestSlot = s
-            }
-        }
-        return bestSlot
+        return slots.maxByOrNull { s ->
+            val next = held.previewPlace(s)
+            if (next == null || next.certainFailure() >= 0) Double.NEGATIVE_INFINITY else next.margin() - held.placeRisk(s)
+        }!!
     }
 }

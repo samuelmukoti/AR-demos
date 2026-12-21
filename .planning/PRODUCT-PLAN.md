@@ -94,6 +94,12 @@ Unit of length is one block width; slot offsets are -1, 0, +1 across the level's
    `levelsAbovePulled = 0`. `weakenedLevels` counts non-top levels with fewer than 3 blocks.
    `steadiness` is 0..1 (0.5 is neutral). Constants live in one `RulesConfig` and are tuning
    values; tests assert the properties in 1.8, not the numbers.
+4b. **Amendment (v0.1, review C M10).** The weakened term is convex:
+   `weakenedRisk * weakenedLevels ^ weakenedExponent` with `weakenedExponent = 2.0`
+   (`baseRisk 0.003`, `weakenedRisk 0.0005`, `abovePulledRisk 0.002`). The early game is calm,
+   risk ramps after about 10 weakened levels, and few games reach the late point where every
+   pull is certain and turn order decides the loser. The place step reuses the steadiness of
+   its pull, which is recorded in the move log and sent on the wire.
 5. **Deterministic roll.** `u = hash(matchSeed, moveIndex)` mapped to [0,1); collapse iff `u < p`.
    No shared mutable RNG, so two devices with the same seed and move list always agree.
 

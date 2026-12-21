@@ -25,22 +25,23 @@ class TowerGameTest {
         assertEquals(54, s.standingBlocks().size)
         assertEquals(1.0, s.margin(), 1e-9)
         assertTrue(s.topLevelComplete())
-        // Alternating orientation: even levels along x, odd along z.
+        // Alternating orientation: even levels have their long axis along x and sit side by
+        // side across z; odd levels are turned 90° and sit side by side across x.
         for (lv in 0 until 18) {
             val p0 = s.blockPose(BlockId(lv, 0))
             val p2 = s.blockPose(BlockId(lv, 2))
             val spread = kotlin.math.abs(p2.translation.x - p0.translation.x) +
                 kotlin.math.abs(p2.translation.z - p0.translation.z)
             if (lv and 1 == 0) {
-                // Even level: blocks lie along x, spread across x, fixed z.
-                assertTrue("level $lv should spread along x", spread > 0.01f)
-                assertEquals(0f, p0.translation.z, 1e-6f)
-                assertEquals(0f, p2.translation.z, 1e-6f)
-            } else {
-                // Odd level: blocks lie along z, spread across z, fixed x.
-                assertTrue("level $lv should spread along z", spread > 0.01f)
+                assertTrue("level $lv should spread across z", spread > 0.01f)
                 assertEquals(0f, p0.translation.x, 1e-6f)
                 assertEquals(0f, p2.translation.x, 1e-6f)
+                assertEquals(2 * cfg.blockDepth, p2.translation.z - p0.translation.z, 1e-6f)
+            } else {
+                assertTrue("level $lv should spread across x", spread > 0.01f)
+                assertEquals(0f, p0.translation.z, 1e-6f)
+                assertEquals(0f, p2.translation.z, 1e-6f)
+                assertEquals(2 * cfg.blockDepth, p2.translation.x - p0.translation.x, 1e-6f)
             }
         }
     }
@@ -268,13 +269,7 @@ class TowerGameTest {
         // Test helper: rebuild state with one level forced to a mask, rest fresh.
         val levels = IntArray(s.levelCount) { TowerState.FULL_MASK }
         levels[level] = mask
-        val f = TowerState::class.java.getDeclaredConstructor(
-            RulesConfig::class.java, IntArray::class.java, BlockId::class.java,
-            TowerState.Phase::class.java, Int::class.java, Int::class.java, Int::class.java,
-            Long::class.java, Boolean::class.java, Int::class.java, Int::class.java, Int::class.java,
-        )
-        f.isAccessible = true
-        return f.newInstance(s.config, levels, null, TowerState.Phase.PULL, 0, 0, s.seatCount, s.seed, false, -1, -1, 0)
+        return s.withMasks(levels)
     }
 
     private fun scriptedMoves(): List<com.ardemos.wobblestack.engine.stability.Move> {

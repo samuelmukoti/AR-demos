@@ -93,7 +93,7 @@ class RelayTest {
                 }
             }
             val third = withTimeout(5_000) { thirdResult.await() }
-            assertTrue("third gets ROOM_FULL or NO_ROOM: $third", third.contains("NO_ROOM") || third.contains("ROOM_FULL"))
+            assertTrue("third gets ROOM_FULL: $third", third.contains("ROOM_FULL"))
             thirdJob.join()
             guestJob.join()
             hostJob.join()

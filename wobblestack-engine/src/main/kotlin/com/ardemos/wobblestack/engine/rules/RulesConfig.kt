@@ -17,10 +17,16 @@ data class RulesConfig(
     val blockHeight: Float = 0.015f,
     val blockDepth: Float = 0.025f,
     /** Chance-collapse coefficients of the wobble formula. */
-    val baseRisk: Double = 0.004,
+    val baseRisk: Double = 0.003,
     val marginRisk: Double = 0.15,
-    val weakenedRisk: Double = 0.005,
-    val abovePulledRisk: Double = 0.004,
+    /**
+     * Weakened-levels term: `weakenedRisk * weakenedLevels ^ weakenedExponent`. Convex (2.0) so
+     * the early game is calm, risk ramps hard after ~10 weakened levels, and games end before the
+     * "every pull is certain" wall where turn parity would pick the loser (review C, M10).
+     */
+    val weakenedRisk: Double = 0.0005,
+    val weakenedExponent: Double = 2.0,
+    val abovePulledRisk: Double = 0.002,
     /** Place moves are gentler than pulls. */
     val placeScale: Double = 0.25,
     val maxRisk: Double = 0.95,
@@ -36,6 +42,23 @@ data class RulesConfig(
     val towerLevels: Int = 18,
 ) {
     val blockCount: Int get() = levels * slotsPerLevel
+
+    /**
+     * Fingerprint of every rule that affects outcomes. Sent as `rulesVersion` in game_start and
+     * mixed into the state hash, so two app versions with different tuning refuse to play
+     * instead of silently desyncing.
+     */
+    fun fingerprint(): Int {
+        val parts = longArrayOf(
+            levels.toLong(), slotsPerLevel.toLong(), weakenedThreshold.toLong(),
+            java.lang.Double.doubleToLongBits(baseRisk), java.lang.Double.doubleToLongBits(marginRisk),
+            java.lang.Double.doubleToLongBits(weakenedRisk), java.lang.Double.doubleToLongBits(weakenedExponent),
+            java.lang.Double.doubleToLongBits(abovePulledRisk), java.lang.Double.doubleToLongBits(placeScale),
+            java.lang.Double.doubleToLongBits(maxRisk), java.lang.Double.doubleToLongBits(marginDivisor),
+            java.lang.Double.doubleToLongBits(steadinessNeutral), protocolVersion.toLong(),
+        )
+        return (MixHash.hashParts(*parts) and 0x7FFFFFFF).toInt()
+    }
 
     /** Block size in metres, ready for PartSpec construction. */
     val blockSize: Vec3 get() = Vec3(blockWidth, blockHeight, blockDepth)

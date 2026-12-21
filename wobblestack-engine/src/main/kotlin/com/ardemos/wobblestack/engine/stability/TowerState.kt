@@ -51,8 +51,10 @@ sealed class MoveResult {
  */
 class TowerState private constructor(
     val config: RulesConfig,
-    val levels: IntArray,
+    private val masks: IntArray,
     val heldBlock: BlockId?,
+    /** Steadiness of the pull that took [heldBlock]; the place step reuses it (it is in the log). */
+    val heldSteadiness: Double,
     val phase: Phase,
     val currentSeat: Int,
     val moveIndex: Int,
@@ -65,30 +67,37 @@ class TowerState private constructor(
 ) {
     enum class Phase { PULL, PLACE }
 
-    val levelCount: Int get() = levels.size
+    /** Level bitmasks (bit 0 = slot 0). Returns a copy: the state stays immutable. */
+    val levels: IntArray get() = masks.copyOf()
+    internal val levelsInternal: IntArray get() = masks
+
+    val levelCount: Int get() = masks.size
+
+    /** Bitmask of one level. */
+    fun levelMask(level: Int): Int = masks[level]
 
     fun isPresent(blockId: BlockId): Boolean =
-        blockId.level in levels.indices && (levels[blockId.level] and (1 shl blockId.slot)) != 0
+        blockId.level in masks.indices && (masks[blockId.level] and (1 shl blockId.slot)) != 0
 
     /** Occupied slots of a level, sorted ascending. */
     fun occupancy(level: Int): List<Int> =
-        if (level !in levels.indices) emptyList()
-        else (0 until config.slotsPerLevel).filter { (levels[level] and (1 shl it)) != 0 }
+        if (level !in masks.indices) emptyList()
+        else (0 until config.slotsPerLevel).filter { (masks[level] and (1 shl it)) != 0 }
 
-    val topLevel: Int get() = levels.lastIndex
+    val topLevel: Int get() = masks.lastIndex
 
     /** The level a placed block lands on: the top level if it has a free slot, else a new level. */
     val placeLevel: Int
         get() = if (topLevelComplete()) topLevel + 1 else topLevel
 
-    fun topLevelComplete(): Boolean = topLevel >= 0 && levels[topLevel] == FULL_MASK
+    fun topLevelComplete(): Boolean = topLevel >= 0 && masks[topLevel] == FULL_MASK
 
     /** Every block currently standing, bottom-up. */
     fun standingBlocks(): List<Block> {
         val out = ArrayList<Block>(config.blockCount)
-        for (lv in levels.indices) {
+        for (lv in masks.indices) {
             for (s in 0 until config.slotsPerLevel) {
-                if ((levels[lv] and (1 shl s)) != 0) out += Block(BlockId(lv, s))
+                if ((masks[lv] and (1 shl s)) != 0) out += Block(BlockId(lv, s))
             }
         }
         return out
@@ -99,7 +108,7 @@ class TowerState private constructor(
         get() {
             var lv = topLevel
             while (lv >= 0) {
-                if (levels[lv] == FULL_MASK) return lv
+                if (masks[lv] == FULL_MASK) return lv
                 lv--
             }
             return -1
@@ -112,7 +121,7 @@ class TowerState private constructor(
         val out = ArrayList<BlockId>()
         for (lv in 0 until limit) {
             for (s in 0 until config.slotsPerLevel) {
-                if ((levels[lv] and (1 shl s)) != 0) out += BlockId(lv, s)
+                if ((masks[lv] and (1 shl s)) != 0) out += BlockId(lv, s)
             }
         }
         return out
@@ -122,10 +131,10 @@ class TowerState private constructor(
     fun legalSlots(): List<Int> {
         val top = topLevel
         if (top < 0) return (0 until config.slotsPerLevel).toList()
-        return if (levels[top] == FULL_MASK) {
+        return if (masks[top] == FULL_MASK) {
             (0 until config.slotsPerLevel).toList()
         } else {
-            (0 until config.slotsPerLevel).filter { (levels[top] and (1 shl it)) == 0 }
+            (0 until config.slotsPerLevel).filter { (masks[top] and (1 shl it)) == 0 }
         }
     }
 
@@ -134,7 +143,7 @@ class TowerState private constructor(
         var n = 0
         val top = topLevel
         for (lv in 0 until top) {
-            if (Integer.bitCount(levels[lv]) < config.weakenedThreshold) n++
+            if (Integer.bitCount(masks[lv]) < config.weakenedThreshold) n++
         }
         return n
     }
@@ -147,7 +156,7 @@ class TowerState private constructor(
     fun structuralFailure(): Int {
         val top = topLevel
         for (lv in 0 until top) {
-            val mask = levels[lv]
+            val mask = masks[lv]
             val above = countAbove(lv)
             if (above == 0) continue
             val count = Integer.bitCount(mask)
@@ -223,7 +232,7 @@ class TowerState private constructor(
         val above = levelsAbove(blockId.level)
         val base = config.baseRisk +
             config.marginRisk * sq(1 - after.margin()) +
-            config.weakenedRisk * after.weakenedLevels() +
+            weakenedTerm(after.weakenedLevels()) +
             config.abovePulledRisk * above
         return chance(base, steadiness, place = false)
     }
@@ -232,21 +241,39 @@ class TowerState private constructor(
      * Wobble risk for placing the held block at [slot]. 1.0 when the place is a certain collapse.
      * The probe state ignores the roll (risk is the probability, not the outcome).
      */
-    fun placeRisk(slot: Int, steadiness: Double): Double {
+    fun placeRisk(slot: Int, @Suppress("UNUSED_PARAMETER") steadiness: Double = heldSteadiness): Double {
         val held = heldBlock ?: return 1.0
         if (slot !in 0 until config.slotsPerLevel) return 1.0
         val after = rawPlace(slot) ?: return 1.0
         if (after.certainFailure() >= 0) return 1.0
         val base = config.baseRisk +
             config.marginRisk * sq(1 - after.margin()) +
-            config.weakenedRisk * after.weakenedLevels()
-        return chance(base, steadiness, place = true)
+            weakenedTerm(after.weakenedLevels())
+        // The place reuses the pull's steadiness (recorded in the log and on the wire), so live
+        // play, replay and the peer always agree. The parameter is kept for source compatibility.
+        return chance(base, heldSteadiness, place = true)
     }
+
+    /** Test/tooling hook: this state with its level masks replaced (module-internal). */
+    internal fun withMasks(levels: IntArray): TowerState = copyWith(levels = levels.copyOf())
+
+    /** Weakened-levels risk: convex, so the early game is calm and risk ramps late (see RulesConfig). */
+    private fun weakenedTerm(weakened: Int): Double =
+        config.weakenedRisk * Math.pow(weakened.toDouble(), config.weakenedExponent)
+
+    /** The state after pulling [blockId], with no risk check and no roll (AI search, UI previews). */
+    fun previewPull(blockId: BlockId, steadiness: Double = config.steadinessNeutral): TowerState =
+        rawPull(blockId).copyWith(heldSteadiness = sanitize(steadiness))
+
+    /** The state after placing the held block at [slot], with no roll; null when impossible. */
+    fun previewPlace(slot: Int): TowerState? =
+        if (heldBlock == null || slot !in legalSlots()) null
+        else rawPlace(slot)?.copyWith(currentSeat = (currentSeat + 1) % seatCount, turnNumber = turnNumber + 1)
 
     /** State after removing [blockId] from its level, without any risk or roll check. */
     private fun rawPull(blockId: BlockId): TowerState {
-        val mask = levels[blockId.level] and (1 shl blockId.slot).inv()
-        val next = levels.copyOf().also { it[blockId.level] = mask }
+        val mask = masks[blockId.level] and (1 shl blockId.slot).inv()
+        val next = masks.copyOf().also { it[blockId.level] = mask }
         return copyWith(levels = next, heldBlock = blockId, phase = Phase.PLACE, moveIndex = moveIndex + 1)
     }
 
@@ -254,18 +281,21 @@ class TowerState private constructor(
     private fun rawPlace(slot: Int): TowerState? {
         val target = placeLevel
         val next: IntArray
-        if (target < levels.size) {
-            next = levels.copyOf().also { it[target] = it[target] or (1 shl slot) }
+        if (target < masks.size) {
+            next = masks.copyOf().also { it[target] = it[target] or (1 shl slot) }
         } else {
             // Tower reached its configured height: grow the levels array by one so the new
             // level is a real level above the complete top.
-            next = levels.copyOf(levels.size + 1).also { it[it.lastIndex] = 1 shl slot }
+            next = masks.copyOf(masks.size + 1).also { it[it.lastIndex] = 1 shl slot }
         }
         return copyWith(levels = next, heldBlock = null, phase = Phase.PULL, moveIndex = moveIndex + 1)
     }
 
+    private fun sanitize(steadiness: Double): Double =
+        if (steadiness.isNaN()) config.steadinessNeutral else steadiness.coerceIn(0.0, 1.0)
+
     private fun chance(base: Double, steadiness: Double, place: Boolean): Double {
-        val st = steadiness.coerceIn(0.0, 1.0)
+        val st = sanitize(steadiness)
         val scale = if (place) config.placeScale else 1.0
         return (base * (1.5 - st) * scale).coerceIn(0.0, config.maxRisk)
     }
@@ -278,7 +308,7 @@ class TowerState private constructor(
     /** Number of standing blocks strictly above [level]. */
     private fun countAbove(level: Int): Int {
         var n = 0
-        for (lv in level + 1..topLevel) n += Integer.bitCount(levels[lv])
+        for (lv in level + 1..topLevel) n += Integer.bitCount(masks[lv])
         return n
     }
 
@@ -287,7 +317,7 @@ class TowerState private constructor(
         var sum = 0
         for (i in level + 1..top) {
             if (((i - level) and 1) == 0) {
-                val m = levels[i]
+                val m = masks[i]
                 for (s in 0 until config.slotsPerLevel) {
                     if ((m and (1 shl s)) != 0) sum += s - 1
                 }
@@ -299,7 +329,7 @@ class TowerState private constructor(
     /** Levels strictly above [level] that hold at least one block. */
     private fun levelsAbove(level: Int): Int {
         var n = 0
-        for (lv in level + 1..topLevel) if (levels[lv] != 0) n++
+        for (lv in level + 1..topLevel) if (masks[lv] != 0) n++
         return n
     }
 
@@ -310,8 +340,9 @@ class TowerState private constructor(
     fun collapses(p: Double, moveIndex: Int, salt: Long = 0): Boolean = rollFor(moveIndex, salt) < p
 
     private fun copyWith(
-        levels: IntArray = this.levels,
+        levels: IntArray = this.masks,
         heldBlock: BlockId? = this.heldBlock,
+        heldSteadiness: Double = this.heldSteadiness,
         phase: Phase = this.phase,
         currentSeat: Int = this.currentSeat,
         moveIndex: Int = this.moveIndex,
@@ -319,7 +350,7 @@ class TowerState private constructor(
         loserSeat: Int = this.loserSeat,
         failingLevel: Int = this.failingLevel,
         turnNumber: Int = this.turnNumber,
-    ) = TowerState(config, levels, heldBlock, phase, currentSeat, moveIndex, seatCount, seed, collapsed, loserSeat, failingLevel, turnNumber)
+    ) = TowerState(config, levels, heldBlock, heldSteadiness, phase, currentSeat, moveIndex, seatCount, seed, collapsed, loserSeat, failingLevel, turnNumber)
 
     /**
      * Applies a pull. The pulled block leaves its level; the turn stays with this seat and
@@ -335,7 +366,7 @@ class TowerState private constructor(
             val after = rawPull(blockId)
             val failing = after.certainFailure()
             val state = copyWith(
-                levels = after.levels,
+                levels = after.levelsInternal,
                 heldBlock = null,
                 phase = Phase.PULL,
                 collapsed = true,
@@ -346,7 +377,9 @@ class TowerState private constructor(
             return MoveResult.Collapsed(state, currentSeat, state.failingLevel)
         }
         val after = rawPull(blockId)
-        return MoveResult.Ok(copyWith(levels = after.levels, heldBlock = blockId, phase = Phase.PLACE, moveIndex = mi + 1))
+        return MoveResult.Ok(
+            copyWith(levels = after.levelsInternal, heldBlock = blockId, heldSteadiness = sanitize(steadiness), phase = Phase.PLACE, moveIndex = mi + 1)
+        )
     }
 
     /**
@@ -354,7 +387,7 @@ class TowerState private constructor(
      * successful place. Collapse is checked again. [rollIndex] selects the deterministic roll;
      * risk probing passes the current moveIndex so the probe matches the real move.
      */
-    fun applyPlace(slot: Int, steadiness: Double = config.steadinessNeutral, rollIndex: Int = moveIndex): MoveResult {
+    fun applyPlace(slot: Int, @Suppress("UNUSED_PARAMETER") steadiness: Double = heldSteadiness, rollIndex: Int = moveIndex): MoveResult {
         if (collapsed) return MoveResult.Rejected("game already collapsed")
         if (phase != Phase.PLACE) return MoveResult.Rejected("pull a block first")
         if (heldBlock == null) return MoveResult.Rejected("no held block")
@@ -362,12 +395,12 @@ class TowerState private constructor(
         if (slot !in legalSlots()) return MoveResult.Rejected("slot occupied: $slot")
         val target = placeLevel
         val mi = moveIndex
-        val p = placeRisk(slot, steadiness)
+        val p = placeRisk(slot)
         val after = rawPlace(slot) ?: return MoveResult.Rejected("tower at configured height")
         if (p >= 1.0 || collapses(p, rollIndex, PLACE_SALT)) {
             val failing = after.certainFailure()
             val state = copyWith(
-                levels = after.levels,
+                levels = after.levelsInternal,
                 heldBlock = null,
                 phase = Phase.PULL,
                 collapsed = true,
@@ -380,8 +413,9 @@ class TowerState private constructor(
         }
         return MoveResult.Ok(
             copyWith(
-                levels = after.levels,
+                levels = after.levelsInternal,
                 heldBlock = null,
+                heldSteadiness = config.steadinessNeutral,
                 phase = Phase.PULL,
                 currentSeat = (currentSeat + 1) % seatCount,
                 moveIndex = mi + 1,
@@ -408,8 +442,12 @@ class TowerState private constructor(
 
     /** Stable hash of this state for lockstep validation. */
     fun stateHash(): Long {
-        var h = MixHash.hashString("wobblestack-v1")
-        for (v in levels) h = MixHash.mix64(h, v)
+        var h = MixHash.hashParts(MixHash.hashString("wobblestack-v1"), config.fingerprint().toLong(), seed)
+        h = MixHash.mix64(h, masks.size)
+        for (v in masks) h = MixHash.mix64(h, v)
+        val hs = java.lang.Double.doubleToLongBits(heldSteadiness)
+        h = MixHash.mix64(h, (hs ushr 32).toInt())
+        h = MixHash.mix64(h, hs.toInt())
         h = MixHash.mix64(h, phase.ordinal)
         h = MixHash.mix64(h, currentSeat)
         h = MixHash.mix64(h, moveIndex)
@@ -425,14 +463,14 @@ class TowerState private constructor(
      */
     fun blockPose(blockId: BlockId, scale: Float = 1f): Pose3 {
         val lv = blockId.level
-        val w = config.blockWidth * scale
         val h = config.blockHeight * scale
-        // Even levels: blocks lie along x (long axis x), spread across x, fixed z.
-        // Odd levels: blocks lie along z (long axis z), spread across z, fixed x.
+        // Even levels: long axis along x, the three blocks side by side across z.
+        // Odd levels: long axis along z (yaw 90°), side by side across x.
+        // Blocks sit side by side by their depth (3 x 2.5 cm = one 7.5 cm block length).
         val alongX = lv and 1 == 0
-        val crossOffset = (blockId.slot - 1) * w
+        val crossOffset = (blockId.slot - 1) * config.blockDepth * scale
         val y = h / 2f + lv * h
-        val pos = if (alongX) Vec3(crossOffset, y, 0f) else Vec3(0f, y, crossOffset)
+        val pos = if (alongX) Vec3(0f, y, crossOffset) else Vec3(crossOffset, y, 0f)
         val rot = if (alongX) Quats.IDENTITY else Quats.yawDegrees(90f)
         return Pose3(pos, rot)
     }
@@ -443,15 +481,17 @@ class TowerState private constructor(
         const val EDGE_PAIR_MASK = 0b101
         const val PLACE_SALT = 0x5DEECE66DL
 
-        fun fresh(config: RulesConfig, seatCount: Int, seed: Long): TowerState {
+        fun fresh(config: RulesConfig, seatCount: Int, seed: Long, firstSeat: Int = 0): TowerState {
             require(seatCount in 2..4) { "seatCount must be 2..4" }
+            require(firstSeat in 0 until seatCount) { "firstSeat out of range" }
             val levels = IntArray(config.levels) { FULL_MASK }
             return TowerState(
                 config = config,
-                levels = levels,
+                masks = levels,
                 heldBlock = null,
+                heldSteadiness = config.steadinessNeutral,
                 phase = Phase.PULL,
-                currentSeat = 0,
+                currentSeat = firstSeat,
                 moveIndex = 0,
                 seatCount = seatCount,
                 seed = seed,
@@ -468,8 +508,9 @@ class TowerState private constructor(
             seatCount: Int,
             seed: Long,
             moves: List<Move>,
+            firstSeat: Int = 0,
         ): Pair<TowerState, MoveResult?> {
-            var s = fresh(config, seatCount, seed)
+            var s = fresh(config, seatCount, seed, firstSeat)
             var failure: MoveResult? = null
             for (m in moves) {
                 val r = s.applyMove(m)
