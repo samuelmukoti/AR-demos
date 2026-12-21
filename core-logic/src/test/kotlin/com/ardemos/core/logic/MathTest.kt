@@ -30,7 +30,7 @@ class MathTest {
     @Test
     fun quatIdentity() {
         val q = Quat()
-        val m = q.toMatrix4()
+        val m = q.toRowMajorMatrix4()
         assertEquals(1f, m[0], 1e-6f)
         assertEquals(1f, m[5], 1e-6f)
         assertEquals(1f, m[10], 1e-6f)

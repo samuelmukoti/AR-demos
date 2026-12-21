@@ -76,7 +76,7 @@ object Meshes {
         }
         for (s in 0 until SEGMENTS) {
             b.tri(bottomRing[s], topRing[s + 1], bottomRing[s + 1])
-            b.tri(bottomRing[s], topRing[s], topRing[s + 1])
+            if (!coneTop) b.tri(bottomRing[s], topRing[s], topRing[s + 1]) // cones: skip zero-area apex triangles
         }
         // Caps.
         val bc = b.v(0f, -hy, 0f, 0f, -1f, 0f)
@@ -207,7 +207,7 @@ object GlbWriter {
     private fun srgbToLinear(c: Float): Float =
         if (c <= 0.04045f) c / 12.92f else Math.pow(((c + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
 
-    private fun f(v: Float): String = if (v.isFinite()) "%.6f".format(java.util.Locale.ROOT, v).trimEnd('0').let { if (it.endsWith('.')) it + "0" else it } else "0.0"
+    private fun f(v: Float): String = if (v.isFinite()) v.toString() else "0.0"
 
     private fun json(s: String) = buildString {
         append('"')

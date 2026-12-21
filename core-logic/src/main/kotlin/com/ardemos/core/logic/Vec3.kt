@@ -16,7 +16,8 @@ data class Vec3(val x: Float = 0f, val y: Float = 0f, val z: Float = 0f) {
 }
 
 data class Quat(val x: Float = 0f, val y: Float = 0f, val z: Float = 0f, val w: Float = 1f) {
-    fun toMatrix4(): FloatArray = floatArrayOf(
+    /** Row-major 4x4 rotation matrix (transpose it for GL / Filament, which are column-major). */
+    fun toRowMajorMatrix4(): FloatArray = floatArrayOf(
         1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 0f,
         2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 0f,
         2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), 0f,

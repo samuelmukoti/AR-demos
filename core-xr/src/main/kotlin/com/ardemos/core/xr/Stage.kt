@@ -109,7 +109,7 @@ data class StageConfig(
     val groundRingColor: Int = 0xFF3A4A66.toInt(),
     /** Radius of the grabbable pad under the content on XR. */
     val xrPadRadius: Float = 0.25f,
-    val xrPadColor: Int = 0xCC2E3A55.toInt(),
+    val xrPadColor: Int = 0x99BFEFFF.toInt(),
     /** Initial stage position on XR in activity space, relative to the recommended content box. */
     val xrOffset: Vec3 = Vec3(0f, -0.35f, -0.25f),
     /** Real surfaces the XR pad snaps onto when the user lets go of it. */

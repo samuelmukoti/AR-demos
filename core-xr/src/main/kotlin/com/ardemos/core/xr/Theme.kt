@@ -89,14 +89,14 @@ private val SuiteTypography = Typography(
 )
 
 /**
- * Wrap every screen in this. [opticalSeeThrough] defaults to "are we in spatial UI", so on the
- * Aura the panels automatically switch to the light translucent style.
+ * Wrap every screen in this. [opticalSeeThrough] defaults to "is this an Android XR device", so on
+ * the Aura every screen (Home Space and Full Space) uses the light translucent style.
  */
 @Composable
 fun SuiteTheme(
     accent: Color,
     accent2: Color = accent.copy(alpha = 1f).let { Color(0xFFB18CFF) },
-    opticalSeeThrough: Boolean = isSpatial(),
+    opticalSeeThrough: Boolean = isSpatial() || androidx.xr.compose.platform.LocalSpatialConfiguration.current.hasXrSpatialFeature,
     content: @Composable () -> Unit,
 ) {
     val palette = if (opticalSeeThrough) SuitePalette(

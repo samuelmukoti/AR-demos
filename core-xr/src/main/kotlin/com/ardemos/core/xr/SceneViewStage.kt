@@ -141,10 +141,11 @@ private suspend fun PointerInputScope.stageGestures(
     onTap: (Offset) -> Unit,
     orbit: (pan: Offset, zoom: Float, twist: Float) -> Unit,
 ) = awaitEachGesture {
-    val down = awaitFirstDown(requireUnconsumed = false)
+    // requireUnconsumed: taps on overlay buttons never reach the stage.
+    val down = awaitFirstDown(requireUnconsumed = true)
     val startRay = rayAt(down.position)
     val startPick = startRay?.let { StageMath.pick(models(), it) }
-    val modelDrag = config().dragModels && startPick != null && callbacks().onDrag != null
+    val modelDrag = config().dragModels && callbacks().onDrag != null
     var moved = 0f
     var dragging = false
     var multi = false
@@ -155,10 +156,13 @@ private suspend fun PointerInputScope.stageGestures(
             if (dragging && modelDrag) {
                 val p = event.changes.first().position
                 callbacks().onDrag?.invoke(StageDrag(DragPhase.END, startPick, rayAt(p)?.let(StageMath::ground), Offset.Zero))
-            } else if (!multi && moved < touchSlop) onTap(down.position)
+            } else if (!multi && moved < touchSlop && event.changes.none { it.isConsumed }) onTap(down.position)
             break
         }
         if (pressed.size >= 2) {
+            if (dragging && modelDrag && !multi) {
+                callbacks().onDrag?.invoke(StageDrag(DragPhase.END, startPick, null, Offset.Zero))
+            }
             multi = true
             val zoom = event.calculateZoom(); val twist = event.calculateRotation(); val pan = event.calculatePan()
             val t = callbacks().onTransform
@@ -187,6 +191,8 @@ private suspend fun PointerInputScope.stageGestures(
  * Preview: virtual ground, orbit camera, studio backdrop.
  * ------------------------------------------------------------------------------------------- */
 
+private class OrbitCamera(var yaw: Float, var pitch: Float, var distance: Float)
+
 @Composable
 internal fun PreviewStage(
     models: List<PlacedModel>,
@@ -201,34 +207,34 @@ internal fun PreviewStage(
     val view = rememberView(engine)
     val cameraNode = rememberCameraNode(engine)
     val materials = remember(materialLoader) { MaterialCache(materialLoader) }
-    var yaw by remember { mutableStateOf(Math.toRadians(config.previewYawDegrees.toDouble()).toFloat()) }
-    var pitch by remember { mutableStateOf(Math.toRadians(config.previewPitchDegrees.toDouble()).toFloat()) }
-    var distance by remember { mutableStateOf(config.previewDistance) }
-    LaunchedEffect(state.resetRequests) {
-        if (state.resetRequests > 0) {
-            yaw = Math.toRadians(config.previewYawDegrees.toDouble()).toFloat()
-            pitch = Math.toRadians(config.previewPitchDegrees.toDouble()).toFloat()
-            distance = config.previewDistance
-        }
-    }
-    val target = config.previewTarget
-    SideEffect {
+    val palette = Suite.palette
+    fun rad(d: Float) = Math.toRadians(d.toDouble()).toFloat()
+    val orbitCam = remember { OrbitCamera(rad(config.previewYawDegrees), rad(config.previewPitchDegrees), config.previewDistance) }
+    val latestConfig by rememberUpdatedState(config)
+    // The camera is driven imperatively, so gestures move it immediately without recomposition.
+    fun applyCamera() {
+        val t = latestConfig.previewTarget
         val eye = Vec3(
-            target.x + distance * cos(pitch) * sin(yaw),
-            target.y + distance * sin(pitch),
-            target.z + distance * cos(pitch) * cos(yaw),
+            t.x + orbitCam.distance * cos(orbitCam.pitch) * sin(orbitCam.yaw),
+            t.y + orbitCam.distance * sin(orbitCam.pitch),
+            t.z + orbitCam.distance * cos(orbitCam.pitch) * cos(orbitCam.yaw),
         )
         cameraNode.position = eye.toF3()
-        cameraNode.lookAt(target.toF3())
+        cameraNode.lookAt(t.toF3())
     }
-    SideEffect {
-        state.status = StageStatus.PLACED
-        state.projector = StageProjector { p ->
-            view.worldToScreen(p.toF3())?.let { Offset(it.x, it.y) }
+    LaunchedEffect(state.resetRequests, config.previewTarget, config.previewDistance) {
+        if (state.resetRequests > 0 || orbitCam.distance != config.previewDistance) {
+            orbitCam.yaw = rad(config.previewYawDegrees); orbitCam.pitch = rad(config.previewPitchDegrees)
+            orbitCam.distance = config.previewDistance
         }
+        applyCamera()
+    }
+    DisposableEffect(view) {
+        state.status = StageStatus.PLACED
+        state.projector = StageProjector { p -> view.worldToScreen(p.toF3())?.let { Offset(it.x, it.y) } }
+        onDispose { state.projector = StageProjector.NONE }
     }
     val latestModels by rememberUpdatedState(models)
-    val latestConfig by rememberUpdatedState(config)
     val latestCallbacks by rememberUpdatedState(callbacks)
     val slop = LocalViewConfiguration.current.touchSlop
     val rayAt: (Offset) -> Ray? = { o ->
@@ -237,49 +243,55 @@ internal fun PreviewStage(
             Ray(Vec3(a.x, a.y, a.z), Vec3(d.x, d.y, d.z))
         }
     }
+    val backdrop = if (palette.isOpticalSeeThrough) Brush.radialGradient(listOf(Color(0x33DCE6FF), Color(0x00000000)), radius = 1600f)
+        else Brush.radialGradient(listOf(Color(0xFF253049), Color(0xFF0B0F17)), radius = 1600f)
+    val groundColor = if (palette.isOpticalSeeThrough) 0x99DCE6FF.toInt() else config.groundColor
 
-    Box(
-        modifier
-            .background(Brush.radialGradient(listOf(Color(0xFF253049), Color(0xFF0B0F17)), radius = 1600f))
-            .pointerInput(Unit) {
+    Box(modifier.background(backdrop)) {
+        // Gestures live on the 3D layer only; overlay siblings above it keep their own touches.
+        Box(
+            Modifier.fillMaxSize().pointerInput(Unit) {
                 stageGestures(
                     touchSlop = slop, rayAt = rayAt,
                     models = { latestModels }, config = { latestConfig }, callbacks = { latestCallbacks },
                     onTap = { o -> handleTap(rayAt(o), latestModels, latestCallbacks) },
                     orbit = { pan, zoom, twist ->
-                        yaw -= pan.x * 0.008f + Math.toRadians(twist.toDouble()).toFloat()
-                        pitch = (pitch + pan.y * 0.006f).coerceIn(0.05f, 1.45f)
-                        distance = (distance / zoom).coerceIn(latestConfig.previewMinDistance, latestConfig.previewMaxDistance)
+                        val c = latestConfig
+                        orbitCam.yaw -= pan.x * 0.008f + rad(twist)
+                        orbitCam.pitch = (orbitCam.pitch + pan.y * 0.006f).coerceIn(0.05f, 1.45f)
+                        orbitCam.distance = (orbitCam.distance / zoom).coerceIn(c.previewMinDistance, c.previewMaxDistance)
+                        applyCamera()
                     },
                 )
             },
-    ) {
-        SceneView(
-            modifier = Modifier.fillMaxSize(),
-            surfaceType = SurfaceType.TextureSurface,
-            engine = engine,
-            materialLoader = materialLoader,
-            view = view,
-            isOpaque = false,
-            environment = rememberEnvironment(engine, isOpaque = false),
-            cameraNode = cameraNode,
-            cameraManipulator = null,
-            onGestureListener = null,
-            autoCenterContent = false,
-            frameRatePolicy = FrameRatePolicy.Continuous(),
-            onFrame = { state.frame++ },
         ) {
-            if (config.groundRadius > 0f) {
-                CylinderNode(
-                    radius = config.groundRadius + 0.02f, height = 0.004f, center = Position(0f), sideCount = 64,
-                    materialInstance = materials.get(config.groundRingColor, true), position = Position(0f, -0.0035f, 0f),
-                )
-                CylinderNode(
-                    radius = config.groundRadius, height = 0.004f, center = Position(0f), sideCount = 64,
-                    materialInstance = materials.get(config.groundColor, false), position = Position(0f, -0.002f, 0f),
-                )
+            SceneView(
+                modifier = Modifier.fillMaxSize(),
+                surfaceType = SurfaceType.TextureSurface,
+                engine = engine,
+                materialLoader = materialLoader,
+                view = view,
+                isOpaque = false,
+                environment = rememberEnvironment(engine, isOpaque = false),
+                cameraNode = cameraNode,
+                cameraManipulator = null,
+                onGestureListener = null,
+                autoCenterContent = false,
+                frameRatePolicy = FrameRatePolicy.Continuous(),
+                onFrame = { state.frame++ },
+            ) {
+                if (config.groundRadius > 0f) {
+                    CylinderNode(
+                        radius = config.groundRadius + 0.02f, height = 0.004f, center = Position(0f), sideCount = 64,
+                        materialInstance = materials.get(config.groundRingColor, true), position = Position(0f, -0.0035f, 0f),
+                    )
+                    CylinderNode(
+                        radius = config.groundRadius, height = 0.004f, center = Position(0f), sideCount = 64,
+                        materialInstance = materials.get(groundColor, false), position = Position(0f, -0.002f, 0f),
+                    )
+                }
+                Models(models, materials)
             }
-            Models(models, materials)
         }
         overlay()
     }
@@ -295,6 +307,9 @@ private fun handleTap(ray: Ray?, models: List<PlacedModel>, callbacks: StageCall
  * AR (ARCore phones): scan, tap a plane to anchor the stage, then interact in stage space.
  * ------------------------------------------------------------------------------------------- */
 
+/** Per-frame AR data kept outside snapshot state (written at 60 Hz). */
+private class ArFrameHolder { var session: Session? = null; var frame: Frame? = null }
+
 @Composable
 internal fun ArStage(
     models: List<PlacedModel>,
@@ -309,81 +324,98 @@ internal fun ArStage(
     val materialLoader = rememberMaterialLoader(engine)
     val view = rememberARView(engine)
     val materials = remember(materialLoader) { MaterialCache(materialLoader) }
-    var session by remember { mutableStateOf<Session?>(null) }
-    var frame by remember { mutableStateOf<Frame?>(null) }
+    val holder = remember { ArFrameHolder() }
     var anchor by remember { mutableStateOf<Anchor?>(null) }
-    var tracking by remember { mutableStateOf(false) }
+    val latestOnUnavailable by rememberUpdatedState(onUnavailable)
 
     LaunchedEffect(state.resetRequests) {
-        if (state.resetRequests > 0) { anchor?.detach(); anchor = null }
+        if (state.resetRequests > 0) { anchor?.let { a -> runCatching { a.detach() } }; anchor = null }
     }
-    DisposableEffect(Unit) { onDispose { anchor?.detach() } }
+    DisposableEffect(Unit) {
+        state.status = StageStatus.STARTING
+        onDispose { state.projector = StageProjector.NONE }
+    }
 
-    val stagePose: Pose3? = anchor?.takeIf { it.trackingState == TrackingState.TRACKING }?.pose?.let { p ->
+    fun stagePose(): Pose3? = anchor?.takeIf { it.trackingState == TrackingState.TRACKING }?.pose?.let { p ->
         Pose3(Vec3(p.tx(), p.ty(), p.tz()), Quat(p.qx(), p.qy(), p.qz(), p.qw()))
     }
-    SideEffect {
-        state.status = when {
-            anchor != null && tracking -> StageStatus.PLACED
-            anchor != null -> StageStatus.TRACKING_LOST
-            !tracking -> StageStatus.SCANNING
-            frame?.let { f -> f.getUpdatedTrackables(Plane::class.java).isNotEmpty() || hasTrackedPlane(session) } == true -> StageStatus.READY_TO_PLACE
-            else -> StageStatus.SCANNING
-        }
+    DisposableEffect(view) {
         state.projector = StageProjector { p ->
-            val pose = stagePose ?: return@StageProjector null
+            val pose = stagePose() ?: return@StageProjector null
             view.worldToScreen(pose.transformPoint(p).toF3())?.let { Offset(it.x, it.y) }
         }
+        onDispose { }
     }
 
     val latestModels by rememberUpdatedState(models)
     val latestConfig by rememberUpdatedState(config)
     val latestCallbacks by rememberUpdatedState(callbacks)
-    val latestStagePose by rememberUpdatedState(stagePose)
     val slop = LocalViewConfiguration.current.touchSlop
     val stageRayAt: (Offset) -> Ray? = { o ->
-        val sp = latestStagePose
+        val sp = stagePose()
         if (sp == null) null else view.screenToRay(o.x, o.y)?.let { r ->
             val a = r.origin; val d = r.direction
             StageMath.toStage(sp, Ray(Vec3(a.x, a.y, a.z), Vec3(d.x, d.y, d.z)))
         }
     }
 
-    Box(
-        modifier.pointerInput(Unit) {
-            stageGestures(
-                touchSlop = slop, rayAt = stageRayAt,
-                models = { latestModels }, config = { latestConfig }, callbacks = { latestCallbacks },
-                onTap = { o ->
-                    if (anchor == null) {
-                        val f = frame; val s = session
-                        if (f != null && s != null) placeAnchor(f, s, o)?.let { anchor = it }
-                    } else handleTap(stageRayAt(o), latestModels, latestCallbacks)
-                },
-                orbit = { _, _, _ -> },
-            )
-        },
-    ) {
-        ARSceneView(
-            modifier = Modifier.fillMaxSize(),
-            engine = engine,
-            materialLoader = materialLoader,
-            view = view,
-            planeFindingMode = Config.PlaneFindingMode.HORIZONTAL,
-            planeRenderer = config.showPlanes && anchor == null,
-            depthMode = null,
-            onSessionCreated = { session = it },
-            onSessionFailed = { onUnavailable() },
-            onSessionUpdated = { _, f ->
-                frame = f
-                tracking = f.camera.trackingState == TrackingState.TRACKING
-                state.frame++
+    Box(modifier) {
+        Box(
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                stageGestures(
+                    touchSlop = slop, rayAt = stageRayAt,
+                    models = { latestModels }, config = { latestConfig }, callbacks = { latestCallbacks },
+                    onTap = { o ->
+                        if (anchor == null) {
+                            val f = holder.frame; val s = holder.session
+                            if (f != null && s != null) placeAnchor(f, s, o)?.let { anchor = it }
+                        } else handleTap(stageRayAt(o), latestModels, latestCallbacks)
+                    },
+                    orbit = { _, _, _ -> },
+                )
             },
-            onGestureListener = null,
         ) {
-            anchor?.let { a ->
-                AnchorNode(anchor = a) {
-                    Models(models, materials)
+            ARSceneView(
+                modifier = Modifier.fillMaxSize(),
+                engine = engine,
+                materialLoader = materialLoader,
+                view = view,
+                planeFindingMode = Config.PlaneFindingMode.HORIZONTAL,
+                planeRenderer = config.showPlanes && anchor == null,
+                depthMode = null,
+                onSessionCreated = { holder.session = it },
+                onSessionFailed = {
+                    state.status = StageStatus.UNAVAILABLE
+                    latestOnUnavailable()
+                },
+                onSessionUpdated = { s, f ->
+                    holder.session = s; holder.frame = f
+                    // Status is computed here, once per frame, and written only when it changes.
+                    val tracking = f.camera.trackingState == TrackingState.TRACKING
+                    val a = anchor
+                    val next = when {
+                        a != null && tracking && a.trackingState == TrackingState.TRACKING -> StageStatus.PLACED
+                        a != null -> StageStatus.TRACKING_LOST
+                        !tracking -> StageStatus.SCANNING
+                        hasTrackedPlane(s) -> StageStatus.READY_TO_PLACE
+                        else -> StageStatus.SCANNING
+                    }
+                    if (state.status != next && state.status != StageStatus.UNAVAILABLE) state.status = next
+                    state.frame++
+                },
+                onCameraPermissionStateChanged = { perm ->
+                    // Permanently denied: fall back to Preview (the overlay handles the recoverable case).
+                    if (perm != null && perm.permanentlyDenied) {
+                        state.status = StageStatus.UNAVAILABLE
+                        latestOnUnavailable()
+                    }
+                },
+                onGestureListener = null,
+            ) {
+                anchor?.let { a ->
+                    AnchorNode(anchor = a) {
+                        Models(models, materials)
+                    }
                 }
             }
         }
@@ -391,21 +423,22 @@ internal fun ArStage(
     }
 }
 
-private fun hasTrackedPlane(session: Session?): Boolean =
+private fun hasTrackedPlane(session: Session?): Boolean = runCatching {
     session?.getAllTrackables(Plane::class.java)?.any { it.trackingState == TrackingState.TRACKING && it.subsumedBy == null } == true
+}.getOrDefault(false)
 
 /** Hit-tests a horizontal plane under [o] and anchors the stage there, facing the camera. */
-private fun placeAnchor(frame: Frame, session: Session, o: Offset): Anchor? {
+private fun placeAnchor(frame: Frame, session: Session, o: Offset): Anchor? = runCatching {
     val hit = frame.hitTest(o.x, o.y).firstOrNull { h ->
         val t = h.trackable
         t is Plane && t.isPoseInPolygon(h.hitPose) && t.type == Plane.Type.HORIZONTAL_UPWARD_FACING
-    } ?: return null
+    } ?: return@runCatching null
     val hp = hit.hitPose
     val cam = frame.camera.pose
     // Yaw so the stage's +Z axis points at the camera (content "faces" the user).
     val yaw = atan2(cam.tx() - hp.tx(), cam.tz() - hp.tz())
     val q = Quats.yaw(yaw)
-    return session.createAnchor(
+    session.createAnchor(
         com.google.ar.core.Pose(floatArrayOf(hp.tx(), hp.ty(), hp.tz()), floatArrayOf(q.x, q.y, q.z, q.w)),
     )
-}
+}.getOrNull()

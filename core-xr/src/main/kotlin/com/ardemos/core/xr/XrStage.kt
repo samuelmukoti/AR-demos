@@ -1,6 +1,5 @@
 package com.ardemos.core.xr
 
-import android.Manifest
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,7 +9,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -19,12 +18,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.xr.compose.platform.LocalSession
+import androidx.xr.runtime.PlaneTrackingMode
 import androidx.xr.runtime.Session
+import androidx.xr.runtime.SessionConfigureSuccess
 import androidx.xr.runtime.math.Pose
 import androidx.xr.runtime.math.Quaternion
 import androidx.xr.runtime.math.Vector3
 import androidx.xr.scenecore.AnchorPlacement
 import androidx.xr.scenecore.Entity
+import androidx.xr.scenecore.EntityMoveListener
 import androidx.xr.scenecore.GltfModel
 import androidx.xr.scenecore.GltfModelEntity
 import androidx.xr.scenecore.InputEvent
@@ -44,6 +46,8 @@ import com.ardemos.core.logic.Quat
 import com.ardemos.core.logic.Ray
 import com.ardemos.core.logic.Vec3
 import kotlinx.coroutines.launch
+import java.security.MessageDigest
+import kotlin.math.acos
 
 private const val TAG = "XrStage"
 private const val SCENE_PERMISSION = "android.permission.SCENE_UNDERSTANDING_COARSE"
@@ -68,16 +72,43 @@ private fun geometryKey(model: Model, highlighted: Set<String>, highlightColor: 
     }
 }
 
+private fun sha1(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
+
 private fun renderModel(pm: PlacedModel): Model =
     if (pm.highlightedParts.isEmpty()) pm.model
     else pm.model.copy(parts = pm.model.parts.map {
         if (it.id in pm.highlightedParts) it.copy(color = PartColor(pm.highlightColor), emissive = true) else it
     })
 
+/** Tracks pinch DOWN → UP so only short, still pinches count as taps (not drags or pad moves). */
+private class TapFilter {
+    private var downDir: Vec3? = null
+    private var downAt = 0L
+    @Volatile var moving = false
+
+    /** Returns true when [ev] completes a tap. */
+    fun accept(ev: InputEvent): Boolean {
+        val dir = ev.direction.toV().normalize()
+        return when (ev.action) {
+            InputEvent.Action.DOWN -> { downDir = dir; downAt = ev.timestamp; false }
+            InputEvent.Action.UP -> {
+                val d0 = downDir
+                downDir = null
+                if (moving || d0 == null) return false
+                val angle = Math.toDegrees(acos(d0.dot(dir).coerceIn(-1f, 1f).toDouble()))
+                val elapsedMs = (ev.timestamp - downAt) / 1_000_000L
+                angle < 3.0 && (elapsedMs in 0..600 || downAt == 0L)
+            }
+            else -> false
+        }
+    }
+}
+
 /**
  * Android XR (XREAL Aura, headsets): every model is a SceneCore glTF entity generated at runtime
  * from its PartSpecs, parented to a grabbable pad. Users pinch-drag the pad and it snaps onto a
- * real table or floor; pinching a model reports a [StagePick].
+ * real table or floor; a short pinch on a model reports a [StagePick].
  *
  * This composable has no 2D UI of its own: apps put their controls in spatial panels.
  */
@@ -89,44 +120,52 @@ internal fun XrStage(models: List<PlacedModel>, config: StageConfig, state: Stag
         return
     }
     val context = LocalContext.current
+    val wantsAnchoring = config.xrAnchorToTables || config.xrAnchorToFloors
     var sceneGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, SCENE_PERMISSION) == PackageManager.PERMISSION_GRANTED)
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { sceneGranted = it }
-    LaunchedEffect(Unit) { if (!sceneGranted) launcher.launch(SCENE_PERMISSION) }
+    LaunchedEffect(wantsAnchoring) { if (wantsAnchoring && !sceneGranted) launcher.launch(SCENE_PERMISSION) }
 
     val scope = rememberCoroutineScope()
     val latestModels by rememberUpdatedState(models)
     val latestCallbacks by rememberUpdatedState(callbacks)
-    // glTF assets by geometry key, and the live entity per placed model.
     val gltfCache = remember { HashMap<String, GltfModel>() }
     val loading = remember { HashSet<String>() }
-    val loaded = remember { mutableStateMapOf<String, Boolean>() }
+    var loadedCount by remember { mutableIntStateOf(0) }
     val entities = remember { HashMap<String, Pair<String, GltfModelEntity>>() }
+    val lastApplied = remember { HashMap<String, PlacedModel>() }
+    val tapFilter = remember { TapFilter() }
 
-    val pad: GltfModelEntity? = rememberPad(session, config, sceneGranted, state) { ray, isUp ->
-        if (!isUp) return@rememberPad
-        val pick = StageMath.pick(latestModels, ray)
-        if (pick != null) latestCallbacks.onPick(pick) else StageMath.ground(ray)?.let(latestCallbacks.onSurfaceTap)
-    }
+    val pad = rememberPad(session, config, sceneGranted && wantsAnchoring, state, tapFilter,
+        onPadInput = { ray ->
+            val pick = StageMath.pick(latestModels, ray)
+            if (pick != null) latestCallbacks.onPick(pick) else StageMath.ground(ray)?.let(latestCallbacks.onSurfaceTap)
+        },
+        beforeReset = {
+            // The pad's children are disposed with it: forget them so they are recreated.
+            entities.values.forEach { runCatching { it.second.dispose() } }
+            entities.clear(); lastApplied.clear()
+        },
+    )
 
     // Kick off loads for any geometry we have not seen yet.
     for (pm in models) {
         val gk = geometryKey(pm.model, pm.highlightedParts, pm.highlightColor)
         if (gk !in gltfCache && loading.add(gk)) {
-            val bytes = GlbWriter.write(renderModel(pm))
             scope.launch {
                 try {
-                    gltfCache[gk] = GltfModel.create(session, bytes, "ardemos-${gk.hashCode()}")
-                    loaded[gk] = true
+                    val bytes = GlbWriter.write(renderModel(pm))
+                    gltfCache[gk] = GltfModel.create(session, bytes, "ardemos-${sha1(bytes)}")
+                    loadedCount++
                 } catch (t: Throwable) {
                     Log.e(TAG, "glTF load failed for ${pm.key}", t)
                 } finally { loading.remove(gk) }
             }
         }
     }
+    @Suppress("UNUSED_EXPRESSION") loadedCount // read so finished loads recompose and create entities
 
-    // Sync entities with the model list every recomposition.
     SideEffect {
         val parent = pad ?: return@SideEffect
         val alive = HashSet<String>()
@@ -135,99 +174,153 @@ internal fun XrStage(models: List<PlacedModel>, config: StageConfig, state: Stag
             val gk = geometryKey(pm.model, pm.highlightedParts, pm.highlightColor)
             val gltf = gltfCache[gk] ?: continue
             var entry = entities[pm.key]
-            if (entry == null || entry.first != gk) {
-                entry?.second?.dispose()
-                val e = GltfModelEntity.create(session, gltf, pm.pose.toXr(), parent)
-                e.addComponent(InteractableComponent.create(session) { ev -> onModelInput(ev, parent) { ray, up ->
-                    if (!up) return@onModelInput
-                    StageMath.pick(latestModels, ray)?.let(latestCallbacks.onPick)
-                } })
+            if (entry == null || entry.first != gk || entry.second.isDisposed) {
+                entry?.second?.let { runCatching { it.dispose() } }
+                val e = try {
+                    GltfModelEntity.create(session, gltf, pm.pose.toXr(), parent)
+                } catch (t: Throwable) { Log.e(TAG, "entity create failed", t); continue }
+                e.addComponent(InteractableComponent.create(session) { ev ->
+                    if (!tapFilter.accept(ev)) return@create
+                    stageRay(ev, parent)?.let { ray -> StageMath.pick(latestModels, ray)?.let(latestCallbacks.onPick) }
+                })
                 entry = gk to e
                 entities[pm.key] = entry
+                lastApplied.remove(pm.key)
             }
+            if (lastApplied[pm.key] == pm) continue
             val e = entry.second
-            e.setPose(pm.pose.toXr())
-            e.setScale(pm.scale)
-            e.setEnabled(pm.visible)
-            // Animate parts in place: glTF node 0 is the root, then one node per part, by name.
-            val byName = pm.model.parts.associateBy { it.id }
-            for (node in e.nodes) {
-                val part = byName[node.name] ?: continue
-                node.localPose = part.localPose.toXr()
+            try {
+                e.setPose(pm.pose.toXr())
+                e.setScale(pm.scale)
+                e.setEnabled(pm.visible)
+                // Animate parts in place: one glTF node per part, named by part id.
+                val prev = lastApplied[pm.key]
+                val prevPoses = prev?.model?.parts?.associate { it.id to it.localPose }
+                val byName = pm.model.parts.associateBy { it.id }
+                for (node in e.nodes) {
+                    val part = byName[node.name] ?: continue
+                    if (prevPoses?.get(part.id) == part.localPose) continue
+                    node.localPose = part.localPose.toXr()
+                }
+                lastApplied[pm.key] = pm
+            } catch (t: Throwable) {
+                Log.w(TAG, "entity update failed for ${pm.key}", t)
+                entities.remove(pm.key); lastApplied.remove(pm.key)
             }
         }
-        val dead = entities.keys - alive
-        for (k in dead) entities.remove(k)?.second?.dispose()
-        state.status = StageStatus.PLACED
+        for (k in entities.keys - alive) {
+            entities.remove(k)?.second?.let { runCatching { it.dispose() } }
+            lastApplied.remove(k)
+        }
     }
-    // `loaded` is read so a finished load recomposes and the entity gets created.
-    loaded.size
 
     DisposableEffect(session) {
         onDispose {
-            entities.values.forEach { it.second.dispose() }
-            entities.clear()
+            entities.values.forEach { runCatching { it.second.dispose() } }
+            entities.clear(); lastApplied.clear()
             gltfCache.values.forEach { runCatching { it.close() } }
             gltfCache.clear()
         }
     }
 }
 
-/** Converts an XR input event to a stage-local ray, then reports it. */
-private fun onModelInput(ev: InputEvent, pad: Entity, report: (Ray, Boolean) -> Unit) {
+/** Converts an XR input ray (activity space) to a stage-local ray. */
+private fun stageRay(ev: InputEvent, pad: Entity): Ray? = try {
     val padPose = pad.getPose(Space.ACTIVITY).toP()
     val padScale = pad.getScale(Space.ACTIVITY).takeIf { it > 0f } ?: 1f
-    val worldRay = Ray(ev.origin.toV(), (ev.direction.toV()))
-    val local = StageMath.toStage(padPose, worldRay)
-    val scaled = Ray(local.origin / padScale, local.direction)
-    report(scaled, ev.action == InputEvent.Action.UP)
-}
+    val local = StageMath.toStage(padPose, Ray(ev.origin.toV(), ev.direction.toV()))
+    Ray(local.origin / padScale, local.direction)
+} catch (t: Throwable) { null }
 
 @Composable
 private fun rememberPad(
     session: Session,
     config: StageConfig,
-    sceneGranted: Boolean,
+    anchoringAllowed: Boolean,
     state: StageState,
-    onInput: (Ray, Boolean) -> Unit,
+    tapFilter: TapFilter,
+    onPadInput: (Ray) -> Unit,
+    beforeReset: () -> Unit,
 ): GltfModelEntity? {
     var pad by remember { mutableStateOf<GltfModelEntity?>(null) }
-    val latestOnInput by rememberUpdatedState(onInput)
-    LaunchedEffect(session, sceneGranted, state.resetRequests) {
-        pad?.dispose()
-        pad = null
+    var movable by remember { mutableStateOf<MovableComponent?>(null) }
+    val latestOnInput by rememberUpdatedState(onPadInput)
+    val latestBeforeReset by rememberUpdatedState(beforeReset)
+
+    val moveListener = remember {
+        object : EntityMoveListener {
+            override fun onMoveStart(entity: Entity, initialInputRay: androidx.xr.runtime.math.Ray, initialPose: Pose, initialScale: Float, initialParent: Entity) {
+                tapFilter.moving = true
+            }
+            override fun onMoveEnd(entity: Entity, finalInputRay: androidx.xr.runtime.math.Ray, finalPose: Pose, finalScale: Float, updatedParent: Entity?) {
+                tapFilter.moving = false
+                state.status = StageStatus.PLACED
+            }
+        }
+    }
+
+    // Create the pad once per session and on explicit reset (never on a permission change).
+    LaunchedEffect(session, state.resetRequests) {
+        val old = pad
+        if (old != null) {
+            latestBeforeReset()
+            pad = null; movable = null
+            runCatching { old.dispose() }
+        }
         try {
             val padModel = Model(
                 "stage-pad",
                 listOf(
-                    PartSpec("pad", Primitive.CYLINDER, Vec3(config.xrPadRadius * 2, 0.01f, config.xrPadRadius * 2), Pose3(Vec3(0f, -0.005f, 0f)), PartColor(config.xrPadColor)),
-                    PartSpec("rim", Primitive.CYLINDER, Vec3(config.xrPadRadius * 2 + 0.02f, 0.004f, config.xrPadRadius * 2 + 0.02f), Pose3(Vec3(0f, -0.009f, 0f)), PartColor(0xFF7CF7FF.toInt()), emissive = true),
+                    PartSpec("pad", Primitive.CYLINDER, Vec3(config.xrPadRadius * 2, 0.008f, config.xrPadRadius * 2), Pose3(Vec3(0f, -0.004f, 0f)), PartColor(config.xrPadColor), emissive = true),
+                    PartSpec("rim", Primitive.CYLINDER, Vec3(config.xrPadRadius * 2 + 0.025f, 0.004f, config.xrPadRadius * 2 + 0.025f), Pose3(Vec3(0f, -0.006f, 0f)), PartColor(0xFF7CF7FF.toInt()), emissive = true),
                 ),
             )
-            val gltf = GltfModel.create(session, GlbWriter.write(padModel), "ardemos-pad-${config.xrPadRadius}")
+            val bytes = GlbWriter.write(padModel)
+            val gltf = GltfModel.create(session, bytes, "ardemos-${sha1(bytes)}")
             val box = session.scene.activitySpace.recommendedContentBoxInFullSpace
             val centre = Vector3(
                 (box.min.x + box.max.x) / 2f + config.xrOffset.x,
                 (box.min.y + box.max.y) / 2f + config.xrOffset.y,
                 (box.min.z + box.max.z) / 2f + config.xrOffset.z,
             )
-            val e = GltfModelEntity.create(session, gltf, Pose(centre, Quaternion.Identity))
-            val orientations = setOf(PlaneOrientation.HORIZONTAL)
-            val semantics = buildSet {
-                if (config.xrAnchorToTables) add(PlaneSemanticType.TABLE)
-                if (config.xrAnchorToFloors) add(PlaneSemanticType.FLOOR)
-            }
-            val movable = if (sceneGranted && semantics.isNotEmpty()) {
-                MovableComponent.createAnchorable(session, setOf(AnchorPlacement.createForPlanes(orientations, semantics)))
-            } else MovableComponent.createSystemMovable(session, scaleInZ = false)
-            e.addComponent(movable)
-            e.addComponent(InteractableComponent.create(session) { ev -> onModelInput(ev, e, latestOnInput) })
+            // Parent to the activity space: an entity without a parent is not in the scene graph.
+            val e = GltfModelEntity.create(session, gltf, Pose(centre, Quaternion.Identity), session.scene.activitySpace)
+            e.addComponent(InteractableComponent.create(session) { ev ->
+                if (tapFilter.accept(ev)) stageRay(ev, e)?.let(latestOnInput)
+            })
             pad = e
+            state.status = if (anchoringAllowed) StageStatus.READY_TO_PLACE else StageStatus.PLACED
         } catch (t: Throwable) {
             Log.e(TAG, "Could not create XR stage pad", t)
             state.status = StageStatus.UNAVAILABLE
         }
     }
-    DisposableEffect(session) { onDispose { pad?.dispose() } }
+
+    // Movable behaviour: snap-to-surface once plane tracking is configured, free move otherwise.
+    LaunchedEffect(pad, anchoringAllowed) {
+        val e = pad ?: return@LaunchedEffect
+        movable?.let { runCatching { e.removeComponent(it) } }
+        movable = null
+        val semantics = buildSet {
+            if (config.xrAnchorToTables) add(PlaneSemanticType.TABLE)
+            if (config.xrAnchorToFloors) add(PlaneSemanticType.FLOOR)
+        }
+        var anchorable = false
+        if (anchoringAllowed && semantics.isNotEmpty()) {
+            val result = runCatching {
+                session.configure(session.config.copy(planeTracking = PlaneTrackingMode.HORIZONTAL_AND_VERTICAL))
+            }.getOrNull()
+            anchorable = result is SessionConfigureSuccess
+            if (!anchorable) Log.w(TAG, "Plane tracking unavailable ($result); pad moves freely")
+        }
+        val m = runCatching {
+            if (anchorable) MovableComponent.createAnchorable(session, setOf(AnchorPlacement.createForPlanes(setOf(PlaneOrientation.HORIZONTAL), semantics)))
+            else MovableComponent.createSystemMovable(session, scaleInZ = false)
+        }.getOrNull() ?: return@LaunchedEffect
+        m.addMoveListener(moveListener)
+        if (e.addComponent(m)) movable = m
+    }
+
+    DisposableEffect(session) { onDispose { pad?.let { runCatching { it.dispose() } } } }
     return pad
 }
