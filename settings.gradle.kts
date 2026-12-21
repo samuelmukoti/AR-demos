@@ -7,6 +7,7 @@ rootProject.name = "AR-demos"
 include(":core-logic")
 include(":core-xr")
 include(":wobblestack-engine")
+include(":kitewake-engine")
 include(":relay-server")
 include(":roomcraft-logic")
 include(":spotlight-logic")
