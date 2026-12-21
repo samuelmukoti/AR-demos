@@ -1,66 +1,107 @@
 # AR Demos — Android XR & ARCore showcase
 
-A suite of four AR/XR demo applications showcasing procedural 3D content, spatial UI, and multi-platform AR experiences.
+Four MVP demo apps plus a launcher. They show off **Android XR** (XREAL Aura and other headsets),
+**ARCore** phone AR, and spatial UI. Everything 3D is generated in code from primitive recipes,
+with **no asset files**.
 
-## Apps
+| App | What it is | Shows off |
+|---|---|---|
+| **Wobblestack** | An original tabletop block-tower game. Pull a block, stack it on top, don't be the one who topples it. Play the computer at three levels, pass-and-play with 2–4 players, or play online (Beta) through a self-hosted relay. | Tabletop AR, ray picking, deterministic lockstep networking |
+| **Roomcraft** | Furnish your real room with true-scale procedural furniture. Move, rotate, scale, recolour, measure, and undo or redo up to 30 steps. Save layouts, or load starter layouts. | Plane placement, gestures, true-scale rendering |
+| **Spotlight** | A product showcase. Put headphones, a watch, a speaker or a drone on your table. Spin it, recolour it, explode it into labelled parts, compare two products, and add them to a mock bag. | Product visualisation, pinned hotspots, configurator |
+| **Orbit Dash** | A mission-control wall of live data panels for a simulated smart building, with three scripted scenarios. | Jetpack XR spatial panels, curved layouts, live data |
+| **XR Demo Hub** | A launcher that shows each demo and what your device supports. | — |
 
-1. **Wobblestack** (`app-wobblestack`) — Pull a block, stack it on top, do not be the one who topples the tower. AR tabletop game with AI and remote play.
+## Devices
 
-2. **Roomcraft** (`app-designstudio`) — Furnish your real room with true-scale furniture and save the layout. Plane placement, manipulation, measuring.
+Each app picks its presentation at runtime:
 
-3. **Spotlight** (`app-showcase`) — Put a product on your table, spin it, recolour it, explode it into parts. Product visualisation with hotspots.
+- **Android XR (XREAL Aura, headsets)**: real spatial panels via Compose for XR. 3D content is
+  rendered as SceneCore glTF entities, generated on the device from the part recipes. You pinch
+  and drag the glowing pad onto a real table or floor (ARCore for Jetpack XR plane anchoring),
+  and pinch to select. Optical see-through glasses show black as transparent, so the XR theme
+  uses light translucent panels and bright, emissive accents.
+- **ARCore phones**: SceneView camera AR. You scan, tap a surface to anchor, then tap, drag, pinch
+  and twist to interact.
+- **Everything else** (emulators, non-ARCore phones): **Preview**, the same scene on a virtual
+  stage with an orbit camera, so a demo never dead-ends. You can switch to Preview at any time.
 
-4. **Orbit Dash** (`app-spatialdash`) — A mission-control wall of live data panels floating around you. Android XR spatial panels.
+`minSdk 26`, `targetSdk 36`. Release APKs are `arm64-v8a`.
 
-5. **XR Demo Hub** (`app-launcher`) — Launcher for the XR demo suite.
+## Install
 
-## Built for
+Download the APKs from the [latest release](https://github.com/samuelmukoti/AR-demos/releases/latest)
+and sideload them:
 
-- **XREAL Aura** / Android XR headsets (optical see-through, spatial UI)
-- **ARCore phones** (camera-based AR with plane detection)
-- **Preview mode** fallback (orbit camera on virtual ground) for unsupported devices
+```bash
+adb install -r wobblestack-0.1.0.apk   # and the others
+```
+
+On XREAL Aura, enable developer mode on the compute puck, connect over USB, and use `adb install`
+the same way.
+
+## What has been verified (and what has not)
+
+**Verified in CI-like conditions (this repo's build):** every module compiles, all APKs assemble,
+and the JVM unit tests pass. That covers game rules, the stability model, the AI, the protocol,
+the relay end to end, layouts, pricing, the simulator, the glTF writer, picking and layout maths.
+
+**Not verified:** anything that needs real hardware. That means tracking quality, touch feel,
+rendering on device, headset/Aura panel layout and comfort, and device-to-device online play.
+v0.1 is a first pass, so please file issues.
+
+## Online play (Wobblestack, Beta)
+
+Online play needs the relay, a tiny JVM WebSocket server that pairs two devices by a 5-letter
+room code and forwards their moves:
+
+```bash
+scripts/verify.sh :relay-server:run              # listens on :8080
+```
+
+In the game, open **Play Online → Relay** and enter `ws://<your-computer-LAN-IP>:8080/v1`. Both
+devices run the same deterministic engine and exchange only moves. A state hash on every move
+detects and heals desyncs. See [`relay-server/README.md`](relay-server/README.md).
 
 ## Build
 
-All builds must go through `scripts/verify.sh` (enforces single-build-at-a-time and JDK 21):
+You need JDK 21 and an Android SDK with `platforms;android-37.1` and `build-tools;36.0.0`.
+Point `local.properties` at the SDK (`sdk.dir=...`).
 
 ```bash
-# Test core-logic
-./scripts/verify.sh :core-logic:test
-
-# Build all APKs
-./scripts/verify.sh assembleDebug
-
-# Build specific module
-./scripts/verify.sh :app-designstudio:assembleDebug
+scripts/verify.sh test                      # JVM unit tests for all logic modules
+scripts/verify.sh assembleDebug             # debug APKs for all apps
+scripts/verify.sh assembleRelease           # release APKs (see signing below)
 ```
 
-Output APKs: `app-*/build/outputs/apk/debug/*.apk`
+`scripts/verify.sh` runs Gradle without a daemon, one build at a time. It is tuned for small
+containers. `./gradlew` works too on a normal machine.
 
-## Tech stack
+**Release signing:** create `keystore.properties` (it's gitignored) with `storeFile`,
+`storePassword`, `keyAlias` and `keyPassword`, or set `ARDEMOS_KEYSTORE_PROPERTIES` to its path.
+Without it, release builds are signed with the debug key.
 
-- **Android SDK**: compileSdk 37.1, targetSdk 36, minSdk 26
-- **Gradle**: 9.8.1 with AGP 9.5.3 (built-in Kotlin)
-- **Kotlin**: 2.5.0
-- **AR**: ARCore 1.58.0, SceneView 4.82.1
-- **XR**: Jetpack XR (androidx.xr.compose 1.0.0-rc02, scenecore 1.0.1)
-- **UI**: Compose Material 3, BOM 2026.12.00
+## Architecture
 
-## Modules
+```
+core-logic          pure Kotlin: vectors/quaternions/poses, PartSpec recipes, ray picking,
+                    onboarding state machine, procedural meshes + glTF 2.0 (GLB) writer
+core-xr             Android: DemoStage (AR | Preview | XR), suite theme + UI kit, spatial helpers
+wobblestack-engine  rules, stability/collapse model, AI, protocol, lockstep online session, transports
+relay-server        Ktor WebSocket relay (room codes, pairing, forwarding)
+roomcraft-logic     catalog, scene reducer, undo/redo, snapping, overlap (SAT), measuring, layouts
+spotlight-logic     products, pricing in cents, explode, hotspots, turntable, compare, bag
+orbitdash-logic     deterministic simulator, history, stats, downsampling, alerts, arc layout
+app-*               thin Compose UIs over the logic modules
+```
 
-- `:core-logic` — Pure Kotlin: vector math, PartSpec, onboarding reducer, picking, GLB writer (stub)
-- `:core-xr` — Android library: DemoStage (AR/Preview/XR), theme, permissions
-- `:wobblestack-engine` — Game rules, AI, protocol, session state machine
-- `:relay-server` — Ktor WebSocket relay for online play
-- `:roomcraft-logic`, `:spotlight-logic`, `:orbitdash-logic` — Per-app logic
-- `:app-*` — Android app modules
+All app logic lives in plain JVM modules with injected seeds and clocks, so it is unit-testable
+without a device. The apps are thin adapters.
 
-## Status
+Tech: AGP 9.5 (built-in Kotlin), Kotlin 2.5, Compose BOM 2026.12, SceneView 4.82 / ARCore 1.58,
+Jetpack XR (Compose for XR 1.0.0-rc02, SceneCore 1.0.1, ARCore for Jetpack XR 1.0.0), and Ktor 3.6.
 
-Unit 0 (foundation) complete. Core-logic tested. All five APKs assemble successfully.
+## License
 
-Not yet implemented:
-- Full DemoStage AR/Preview/XR rendering (currently stub)
-- GLB writer (unit 8 will implement)
-- App-specific logic and UI (units 1-7)
-- XR spatial panels (unit 8)
+MIT. See [LICENSE](LICENSE). Wobblestack is an original game. It is not affiliated with any
+existing block-stacking game or brand.
