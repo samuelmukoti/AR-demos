@@ -123,7 +123,12 @@ private fun HeroHeader() {
 @Composable
 private fun DemoCard(demo: DemoEntry, capabilities: DeviceCapabilities) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val installed = remember { DemoLauncher.isInstalled(context, demo.packageName) }
+    var installed by remember { mutableStateOf(DemoLauncher.isInstalled(context, demo.packageName)) }
+    // Re-check whenever the Hub comes back to the foreground (e.g. after installing a demo).
+    androidx.lifecycle.compose.LifecycleResumeEffect(demo.packageName) {
+        installed = DemoLauncher.isInstalled(context, demo.packageName)
+        onPauseOrDispose { }
+    }
     
     val visibleAnim = remember { Animatable(0f) }
     LaunchedEffect(Unit) {

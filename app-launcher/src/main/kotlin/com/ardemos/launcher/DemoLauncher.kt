@@ -24,12 +24,7 @@ object DemoLauncher {
      */
     fun launch(context: Context, packageName: String): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName)
-        return if (intent != null) {
-            context.startActivity(intent)
-            true
-        } else {
-            false
-        }
+        return intent != null && runCatching { context.startActivity(intent) }.isSuccess
     }
 
     /**
@@ -38,6 +33,6 @@ object DemoLauncher {
     fun openReleasePage(context: Context) {
         val url = "https://github.com/samuelmukoti/AR-demos/releases/latest"
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }
     }
 }

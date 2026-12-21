@@ -142,7 +142,7 @@ fun SaveLayoutDialog(
 ) {
     var layoutName by remember { mutableStateOf("") }
     
-    Dialog(onDismissRequest = onDismiss) {
+    androidx.xr.compose.spatial.SpatialDialog(onDismissRequest = onDismiss) {
         GlassCard {
             Text(
                 "Save Layout",
@@ -195,7 +195,7 @@ fun OpenLayoutDialog(
     onOpen: (String) -> Unit,
     onDelete: (String) -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    androidx.xr.compose.spatial.SpatialDialog(onDismissRequest = onDismiss) {
         GlassCard {
             Text(
                 "Open Layout",

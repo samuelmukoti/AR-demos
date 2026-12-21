@@ -108,10 +108,12 @@ class MatchController(
     private val _ui = MutableStateFlow<MatchUi?>(null)
     val ui: StateFlow<MatchUi?> = _ui.asStateFlow()
     private var aiJob: Job? = null
+    private var turnJob: Job? = null
     private var matchSeed = 0L
 
     fun start(mode: MatchMode, seed: Long, firstSeat: Int = 0) {
         aiJob?.cancel()
+        turnJob?.cancel()
         matchSeed = seed
         val names = when (mode) {
             is MatchMode.Solo -> listOf("a", "b")
@@ -126,6 +128,7 @@ class MatchController(
     /** Start (or restart) a match with a game built elsewhere (online: the session's game). */
     fun startWith(mode: MatchMode, game: TowerGame, seed: Long) {
         aiJob?.cancel()
+        turnJob?.cancel()
         matchSeed = seed
         _ui.value = MatchUi(mode, game)
     }
@@ -165,14 +168,14 @@ class MatchController(
         val u = _ui.value ?: return
         val block = u.selected ?: return
         if (!u.myTurn) return
-        scope.launch { doPull(block, steadiness, local = true) }
+        turnJob = scope.launch { doPull(block, steadiness, local = true) }
     }
 
     /** Place the held block in [slot]. */
     fun place(slot: Int) {
         val u = _ui.value ?: return
         if (!u.myTurn || u.game.phase != TowerState.Phase.PLACE || slot !in u.game.legalSlots()) return
-        scope.launch { doPlace(slot, local = true) }
+        turnJob = scope.launch { doPlace(slot, local = true) }
     }
 
     fun resign() {

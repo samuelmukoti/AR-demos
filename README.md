@@ -34,7 +34,11 @@ Download the APKs from the [latest release](https://github.com/samuelmukoti/AR-d
 and sideload them:
 
 ```bash
-adb install -r wobblestack-0.1.0.apk   # and the others
+adb install -r Wobblestack-0.1.0.apk
+adb install -r Roomcraft-0.1.0.apk
+adb install -r Spotlight-0.1.0.apk
+adb install -r OrbitDash-0.1.0.apk
+adb install -r XR-Demo-Hub-0.1.0.apk
 ```
 
 On XREAL Aura, enable developer mode on the compute puck, connect over USB, and use `adb install`
@@ -42,8 +46,8 @@ the same way.
 
 ## What has been verified (and what has not)
 
-**Verified in CI-like conditions (this repo's build):** every module compiles, all APKs assemble,
-and the JVM unit tests pass. That covers game rules, the stability model, the AI, the protocol,
+**Verified by this repo's build:** every module compiles, all five release APKs assemble and
+are signed, and **306 JVM unit tests pass** across 11 modules. That covers game rules, the stability model, the AI, the protocol,
 the relay end to end, layouts, pricing, the simulator, the glTF writer, picking and layout maths.
 
 **Not verified:** anything that needs real hardware. That means tracking quality, touch feel,

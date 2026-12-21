@@ -10,6 +10,7 @@ import com.ardemos.wobblestack.engine.stability.Move
 import com.ardemos.wobblestack.engine.stability.MoveResult
 import com.ardemos.wobblestack.engine.transport.GameTransport
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -69,8 +70,7 @@ class OnlineLink(
 
     fun join(relayUrl: String, name: String, code: String) {
         val c = code.trim().uppercase()
-        _status.value = OnlineStatus.Joining(c)
-        open(relayUrl, name) { send(NetMessage.JoinRoom(code = c)) }
+        open(relayUrl, name, OnlineStatus.Joining(c)) { send(NetMessage.JoinRoom(code = c)) }
     }
 
     fun rematch(accept: Boolean) { scope.launch { session?.rematch(accept) } }
@@ -100,15 +100,17 @@ class OnlineLink(
         try { transport?.send(m) } catch (e: Exception) { _status.value = OnlineStatus.Failed("Connection lost: ${e.message}") }
     }
 
-    private fun open(relayUrl: String, name: String, then: suspend () -> Unit) {
+    private fun open(relayUrl: String, name: String, initial: OnlineStatus = OnlineStatus.Connecting, then: suspend () -> Unit) {
         close()
         hosting = false
         myName = name.ifBlank { "Player" }.take(24)
-        if (_status.value !is OnlineStatus.Joining) _status.value = OnlineStatus.Connecting
+        _status.value = initial
         jobs += scope.launch {
             val t = KtorWebSocketTransport(http, relayUrl, scope)
             try {
                 t.connect()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _status.value = OnlineStatus.Failed("Could not reach the relay at $relayUrl (${e.message ?: "error"}). Is it running and on the same network?")
                 return@launch
@@ -119,9 +121,20 @@ class OnlineLink(
             val s = OnlineSession(fwd, time, config, scope)
             session = s
             jobs += scope.launch { s.pump() }
-            jobs += scope.launch { s.sessionEvents.collect { onEvent(it) } }
             jobs += scope.launch {
-                t.incoming.collect { msg -> onLobby(msg); fwd.sink.send(msg) }
+                s.sessionEvents.collect { ev ->
+                    try { onEvent(ev) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                        _status.value = OnlineStatus.Failed("Something went wrong: ${e.message ?: "error"}")
+                    }
+                }
+            }
+            jobs += scope.launch {
+                t.incoming.collect { msg ->
+                    try { onLobby(msg) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                        _status.value = OnlineStatus.Failed("Could not start the game (${e.message ?: "error"})")
+                    }
+                    fwd.sink.send(msg)
+                }
                 fwd.sink.close()
                 if (_status.value !is OnlineStatus.Failed) _status.value = OnlineStatus.Failed("Disconnected from the relay")
             }

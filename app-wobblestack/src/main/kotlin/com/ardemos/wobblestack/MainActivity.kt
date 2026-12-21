@@ -31,7 +31,11 @@ class MainActivity : ComponentActivity() {
             SuiteTheme(accent = Color(0xFFFFB547), accent2 = Color(0xFFFF6A3D)) {
                 val screen by vm.screen.collectAsState()
                 BackHandler(enabled = screen != Screen.HOME) {
-                    if (screen == Screen.GAME) vm.quitToMenu() else vm.go(Screen.HOME)
+                    when (screen) {
+                        Screen.GAME -> vm.quitToMenu()
+                        Screen.ONLINE_SETUP -> { vm.online.close(); vm.go(Screen.HOME) }
+                        else -> vm.go(Screen.HOME)
+                    }
                 }
                 AnimatedContent(screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { s ->
                     when (s) {
