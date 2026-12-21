@@ -1,18 +1,18 @@
-pluginManagement {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
-}
-
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories {
-        google()
-        mavenCentral()
-    }
+    repositories { google(); mavenCentral() }
 }
-
-rootProject.name = "XRDesignStudio"
-include(":app")
+rootProject.name = "AR-demos"
+include(":core-logic")
+include(":core-xr")
+include(":wobblestack-engine")
+include(":relay-server")
+include(":roomcraft-logic")
+include(":spotlight-logic")
+include(":orbitdash-logic")
+include(":app-wobblestack")
+include(":app-designstudio")
+include(":app-showcase")
+include(":app-spatialdash")
+include(":app-launcher")

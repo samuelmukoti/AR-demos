@@ -1,115 +1,66 @@
-# XR Design Studio - Android XR AR Mode
+# AR Demos — Android XR & ARCore showcase
 
-An augmented reality design studio that lets users place and manipulate 3D design elements in their real space.
+A suite of four AR/XR demo applications showcasing procedural 3D content, spatial UI, and multi-platform AR experiences.
 
-## Features
+## Apps
 
-- **AR Mode**: Place 3D objects in real-world environment
-- **Gesture Controls**: Manipulate objects with hand gestures
-- **Spatial UI**: Floating design tools and panels
-- **Object Library**: Pre-built 3D design elements
-- **Save/Load**: Persist designs for later review
+1. **Wobblestack** (`app-wobblestack`) — Pull a block, stack it on top, do not be the one who topples the tower. AR tabletop game with AI and remote play.
 
-## Tech Stack
+2. **Roomcraft** (`app-designstudio`) — Furnish your real room with true-scale furniture and save the layout. Plane placement, manipulation, measuring.
 
-- **Platform**: Android XR / Jetpack XR
-- **Language**: Kotlin
-- **3D Engine**: Filament / Sceneform
-- **AR Framework**: ARCore + XR SDK
-- **Build**: Gradle
+3. **Spotlight** (`app-showcase`) — Put a product on your table, spin it, recolour it, explode it into parts. Product visualisation with hotspots.
 
-## Getting Started
+4. **Orbit Dash** (`app-spatialdash`) — A mission-control wall of live data panels floating around you. Android XR spatial panels.
 
-### Prerequisites
+5. **XR Demo Hub** (`app-launcher`) — Launcher for the XR demo suite.
 
-- Android Studio Hedgehog or newer
-- Android SDK 34+
-- Android XR SDK
-- Physical Android XR device (Quest, Pico, or ARCore-compatible phone)
+## Built for
 
-### Setup
+- **XREAL Aura** / Android XR headsets (optical see-through, spatial UI)
+- **ARCore phones** (camera-based AR with plane detection)
+- **Preview mode** fallback (orbit camera on virtual ground) for unsupported devices
 
-1. Clone the repository
-```bash
-git clone <repo-url>
-cd xr-design-studio
-```
+## Build
 
-2. Open in Android Studio
-3. Sync Gradle files
-4. Run on your XR device
-
-### Project Structure
-
-```
-xr-design-studio/
-├── app/
-│   ├── src/
-│   │   ├── main/
-│   │   │   ├── java/com/example/xrdesignstudio/
-│   │   │   │   ├── MainActivity.kt
-│   │   │   │   ├── ar/
-│   │   │   │   │   ├── ARSession.kt
-│   │   │   │   │   ├── ObjectPlacement.kt
-│   │   │   │   │   └── HandTracking.kt
-│   │   │   │   ├── ui/
-│   │   │   │   │   ├── SpatialUI.kt
-│   │   │   │   │   └── ObjectLibrary.kt
-│   │   │   │   └── models/
-│   │   │   │       ├── DesignElement.kt
-│   │   │   │       └── SceneState.kt
-│   │   │   ├── res/
-│   │   │   └── AndroidManifest.xml
-│   └── build.gradle.kts
-├── build.gradle.kts
-├── settings.gradle.kts
-└── gradle.properties
-```
-
-## Architecture
-
-### Core Components
-
-1. **ARSession**: Manages ARCore session and frame lifecycle
-2. **ObjectPlacement**: Handles surface detection and object placement
-3. **HandTracking**: Processes hand input for manipulation
-4. **SpatialUI**: Renders floating panels and controls
-5. **DesignElement**: Data model for placed objects
-
-### Design Patterns
-
-- MVVM architecture
-- Coroutine-based async operations
-- StateFlow for reactive UI
-- Dependency injection with Hilt
-
-## Demo Features
-
-The app includes several demo scenes:
-- **Furniture Layout**: Place furniture in your room
-- **Product Showcase**: Display 3D products from multiple angles
-- **Spatial Art**: Create 3D art installations
-- **Design Review**: Collaborate on 3D designs
-
-## Building
+All builds must go through `scripts/verify.sh` (enforces single-build-at-a-time and JDK 21):
 
 ```bash
-./gradlew assembleDebug
+# Test core-logic
+./scripts/verify.sh :core-logic:test
+
+# Build all APKs
+./scripts/verify.sh assembleDebug
+
+# Build specific module
+./scripts/verify.sh :app-designstudio:assembleDebug
 ```
 
-## Running
+Output APKs: `app-*/build/outputs/apk/debug/*.apk`
 
-```bash
-./gradlew installDebug
-adb shell am start -n com.example.xrdesignstudio/.MainActivity
-```
+## Tech stack
 
-## Resources
+- **Android SDK**: compileSdk 37.1, targetSdk 36, minSdk 26
+- **Gradle**: 9.8.1 with AGP 9.5.3 (built-in Kotlin)
+- **Kotlin**: 2.5.0
+- **AR**: ARCore 1.58.0, SceneView 4.82.1
+- **XR**: Jetpack XR (androidx.xr.compose 1.0.0-rc02, scenecore 1.0.1)
+- **UI**: Compose Material 3, BOM 2026.12.00
 
-- [Android XR Documentation](https://developer.android.com/xr)
-- [ARCore Documentation](https://developers.google.com/ar)
-- [Jetpack XR Samples](https://github.com/android/xr-samples)
+## Modules
 
-## License
+- `:core-logic` — Pure Kotlin: vector math, PartSpec, onboarding reducer, picking, GLB writer (stub)
+- `:core-xr` — Android library: DemoStage (AR/Preview/XR), theme, permissions
+- `:wobblestack-engine` — Game rules, AI, protocol, session state machine
+- `:relay-server` — Ktor WebSocket relay for online play
+- `:roomcraft-logic`, `:spotlight-logic`, `:orbitdash-logic` — Per-app logic
+- `:app-*` — Android app modules
 
-MIT License - see LICENSE file for details
+## Status
+
+Unit 0 (foundation) complete. Core-logic tested. All five APKs assemble successfully.
+
+Not yet implemented:
+- Full DemoStage AR/Preview/XR rendering (currently stub)
+- GLB writer (unit 8 will implement)
+- App-specific logic and UI (units 1-7)
+- XR spatial panels (unit 8)
