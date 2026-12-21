@@ -1,6 +1,7 @@
 package com.ardemos.orbitdash.logic
 
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Threshold-based alerting system with hysteresis.
@@ -8,6 +9,7 @@ import java.util.UUID
 class AlertManager {
     private val alerts = mutableListOf<Alert>()
     private val activeAlerts = mutableMapOf<String, Alert>()
+    private val maxAlerts = 100
     
     /**
      * Check a sample against threshold and potentially create/resolve alerts.
@@ -17,15 +19,23 @@ class AlertManager {
         sample: Sample,
         warningThreshold: Double,
         criticalThreshold: Double,
-        hysteresis: Double = warningThreshold * 0.1
+        lowIsBad: Boolean = false,
+        hysteresis: Double = 0.1
     ): Boolean {
         val key = "${sample.metricType}-${sample.zone}"
-        val value = sample.value
+        val rawValue = sample.value
         
+        // Apply direction: negate for lowIsBad, then use standard high-is-bad logic
+        val value = if (lowIsBad) -rawValue else rawValue
+        val w = if (lowIsBad) -warningThreshold else warningThreshold
+        val c = if (lowIsBad) -criticalThreshold else criticalThreshold
+        
+        // Apply hysteresis on the "good" side
+        val hyst = abs(w) * hysteresis
         val (newSeverity, shouldAlert) = when {
-            value >= criticalThreshold -> Severity.CRITICAL to true
-            value >= warningThreshold -> Severity.WARNING to true
-            value >= warningThreshold - hysteresis && activeAlerts.containsKey(key) -> {
+            value >= c -> Severity.CRITICAL to true
+            value >= w -> Severity.WARNING to true
+            value >= w - hyst && activeAlerts.containsKey(key) -> {
                 // Still in hysteresis zone, keep existing alert
                 return false
             }
@@ -39,7 +49,21 @@ class AlertManager {
             if (existingAlert == null || existingAlert.severity.level < newSeverity.level) {
                 val alert = createAlert(sample, newSeverity)
                 activeAlerts[key] = alert
-                alerts.add(alert)
+                
+                // Insert at beginning (newest first)
+                alerts.add(0, alert)
+                
+                // Cap at maxAlerts, dropping oldest acknowledged first
+                if (alerts.size > maxAlerts) {
+                    val oldestAck = alerts.findLast { it.acknowledged }
+                    if (oldestAck != null) {
+                        alerts.remove(oldestAck)
+                    } else {
+                        // If no acknowledged, drop the oldest unacknowledged
+                        alerts.removeAt(alerts.size - 1)
+                    }
+                }
+                
                 return true
             }
         } else if (!shouldAlert && activeAlerts.containsKey(key)) {
@@ -73,8 +97,8 @@ class AlertManager {
     }
     
     fun acknowledgeAlert(alertId: String) {
-        alerts.find { it.id == alertId }?.let { it.acknowledged = true }
-        activeAlerts.values.find { it.id == alertId }?.let { it.acknowledged = true }
+        alerts.replaceAll { if (it.id == alertId) it.copy(acknowledged = true) else it }
+        activeAlerts.replaceAll { _, alert -> if (alert.id == alertId) alert.copy(acknowledged = true) else alert }
     }
     
     fun getAlerts(): List<Alert> = alerts.toList()

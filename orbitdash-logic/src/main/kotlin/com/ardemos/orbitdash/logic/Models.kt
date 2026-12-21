@@ -73,5 +73,5 @@ data class Alert(
     val severity: Severity,
     val message: String,
     val timestampMs: Long,
-    var acknowledged: Boolean = false
+    val acknowledged: Boolean = false
 )

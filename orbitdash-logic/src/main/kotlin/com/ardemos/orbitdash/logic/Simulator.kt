@@ -44,7 +44,12 @@ class Simulator(
         val samples = mutableListOf<Sample>()
         for (metric in MetricType.entries) {
             for (zone in Zone.entries) {
-                samples.add(nextSample(metric, zone))
+                var sample = nextSample(metric, zone)
+                
+                // Apply scripted scenario events for alerts to fire on cue
+                sample = applyScenarioEvent(sample)
+                
+                samples.add(sample)
             }
         }
         tickCount++
@@ -155,5 +160,36 @@ class Simulator(
         }
         
         return zoneCapacity * workHourPeak
+    }
+    
+    /**
+     * Apply scripted scenario events to ensure alerts fire on cue.
+     * Each scenario produces at least one alert within 30 seconds.
+     */
+    private fun applyScenarioEvent(sample: Sample): Sample {
+        val second = tickCount % 30  // Cycle through 30-second window
+        
+        return when (scenario) {
+            Scenario.NORMAL -> {
+                // Lab energy spike at t+15s (warning level, not critical)
+                if (second == 15 && sample.metricType == MetricType.ENERGY && sample.zone == Zone.LAB) {
+                    sample.copy(value = 210.0)  // Above warning threshold of 200, below critical of 250
+                } else sample
+            }
+            
+            Scenario.HEATWAVE -> {
+                // Rooftop climate spike at t+10s
+                if (second == 10 && sample.metricType == MetricType.CLIMATE && sample.zone == Zone.ROOFTOP) {
+                    sample.copy(value = 36.0)  // Above critical threshold of 35
+                } else sample
+            }
+            
+            Scenario.NETWORK_OUTAGE -> {
+                // Network drop at t+5s
+                if (second == 5 && sample.metricType == MetricType.NETWORK) {
+                    sample.copy(value = 8.0)  // Below critical threshold of 10 (low-is-bad)
+                } else sample
+            }
+        }
     }
 }

@@ -1,5 +1,6 @@
 package com.ardemos.orbitdash.logic
 
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -27,7 +28,7 @@ object Formatter {
      */
     private fun formatEnergy(value: Double): String {
         return if (abs(value) < 100.0) {
-            String.format("%.1f", value)
+            String.format(Locale.US, "%.1f", value)
         } else {
             value.roundToInt().toString()
         }
@@ -37,7 +38,7 @@ object Formatter {
      * Format climate: always one decimal place.
      */
     private fun formatClimate(value: Double): String {
-        return String.format("%.1f", value)
+        return String.format(Locale.US, "%.1f", value)
     }
     
     /**
@@ -46,7 +47,7 @@ object Formatter {
     private fun formatNetwork(value: Double): String {
         return if (value >= 1000.0) {
             val kValue = value / 1000.0
-            String.format("%.1fk", kValue)
+            String.format(Locale.US, "%.1fk", kValue)
         } else {
             value.roundToInt().toString()
         }

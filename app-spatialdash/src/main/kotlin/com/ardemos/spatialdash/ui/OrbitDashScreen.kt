@@ -197,7 +197,7 @@ private fun PhonePresentation(
                     modifier = Modifier.fillMaxSize(),
                     state = stage,
                     onPick = { pick ->
-                        selectedPanelId = pick.partId
+                        selectedPanelId = pick.modelKey
                     }
                 ) {
                     Column(
@@ -268,8 +268,7 @@ private fun Dashboard2DView(
             .fillMaxSize()
             .background(if (palette.isOpticalSeeThrough) Color(0xFFF4F7FF) else Color(0xFF0B0F17))
             .safeDrawingPadding()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState()),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(

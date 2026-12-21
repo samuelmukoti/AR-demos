@@ -1,6 +1,7 @@
 package com.ardemos.orbitdash.logic
 
 import kotlin.math.abs
+import kotlin.math.max
 
 /**
  * Windowed statistics for time-series samples.
@@ -30,7 +31,7 @@ object Stats {
             
             // Use dead band to avoid noise
             val diff = secondHalfAvg - firstHalfAvg
-            val threshold = firstHalfAvg * 0.05 // 5% dead band
+            val threshold = max(abs(firstHalfAvg) * 0.05, 0.01) // 5% dead band, min 0.01
             
             when {
                 diff > threshold -> Trend.UP

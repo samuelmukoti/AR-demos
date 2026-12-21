@@ -41,12 +41,13 @@ class AlertsTest {
     @Test
     fun `alert clears when below threshold minus hysteresis`() {
         val sampleHigh = Sample(0L, MetricType.CLIMATE, Zone.LAB, 28.0)
-        val sampleLow = Sample(1000L, MetricType.CLIMATE, Zone.LAB, 23.0)
+        val sampleLow = Sample(1000L, MetricType.CLIMATE, Zone.LAB, 22.0)  // Below 25 - (25*0.1) = 22.5
         
         alertManager.checkThreshold(sampleHigh, warningThreshold = 25.0, criticalThreshold = 30.0)
         assertEquals(1, alertManager.getUnacknowledgedCount())
         
-        val cleared = alertManager.checkThreshold(sampleLow, 25.0, 30.0, hysteresis = 1.0)
+        // Use hysteresis multiplier of 0.1 (10% of warning threshold)
+        val cleared = alertManager.checkThreshold(sampleLow, 25.0, 30.0, hysteresis = 0.1)
         
         assertTrue("Alert should clear when below threshold minus hysteresis", cleared)
     }
@@ -60,7 +61,8 @@ class AlertsTest {
         alertManager.checkThreshold(sampleHigh, 100.0, 200.0)
         val initialCount = alertManager.getAlerts().size
         
-        alertManager.checkThreshold(sampleLow, 100.0, 200.0, hysteresis = 20.0)
+        // Use hysteresis multiplier of 0.1 (10% of warning threshold)
+        alertManager.checkThreshold(sampleLow, 100.0, 200.0, hysteresis = 0.1)
         
         alertManager.checkThreshold(sampleHighAgain, 100.0, 200.0)
         
@@ -73,11 +75,11 @@ class AlertsTest {
         val criticalSample = Sample(1000L, MetricType.ENERGY, Zone.LOBBY, 450.0)
         
         alertManager.checkThreshold(warningSample, 300.0, 400.0)
-        val warningAlert = alertManager.getAlerts().first()
+        val warningAlert = alertManager.getAlerts().first()  // Newest first
         assertEquals(Severity.WARNING, warningAlert.severity)
         
         alertManager.checkThreshold(criticalSample, 300.0, 400.0)
-        val criticalAlert = alertManager.getAlerts().last()
+        val criticalAlert = alertManager.getAlerts().first()  // Newest is now critical
         assertEquals(Severity.CRITICAL, criticalAlert.severity)
     }
     

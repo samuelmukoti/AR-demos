@@ -12,7 +12,7 @@ class DashboardTest {
     
     @Before
     fun setup() {
-        timeSource = FakeTimeSource(0L)
+        timeSource = FakeTimeSource(9 * 3600 * 1000L)  // Start at 09:00
         orchestrator = DashboardOrchestrator(12345L, timeSource)
     }
     
@@ -121,6 +121,51 @@ class DashboardTest {
         // Should have generated at least some alerts (depends on scenario and thresholds)
         // This test verifies the mechanism works, not specific alert counts
         assertNotNull(alerts)
+    }
+    
+    @Test
+    fun `normal day shows no critical alert in first minute`() {
+        // Run for 60 seconds on Normal scenario starting at 09:00
+        for (i in 0 until 60) {
+            timeSource.advance(1000L)
+            orchestrator.tick()
+        }
+        
+        val alerts = orchestrator.getAlertManager().getAlerts()
+        val criticalAlerts = alerts.filter { it.severity == Severity.CRITICAL }
+        assertTrue("Normal day should not produce critical alerts in first minute", criticalAlerts.isEmpty())
+    }
+    
+    @Test
+    fun `network outage goes critical within 20 seconds`() {
+        orchestrator.dispatch(DashboardAction.SetScenario(Scenario.NETWORK_OUTAGE))
+        
+        // Run for 20 seconds
+        for (i in 0 until 20) {
+            timeSource.advance(1000L)
+            orchestrator.tick()
+        }
+        
+        val alerts = orchestrator.getAlertManager().getAlerts()
+        val criticalNetwork = alerts.filter { 
+            it.severity == Severity.CRITICAL && it.metricType == MetricType.NETWORK 
+        }
+        assertTrue("Network outage should produce critical network alert within 20s", criticalNetwork.isNotEmpty())
+    }
+    
+    @Test
+    fun `heatwave produces climate warning within 30 seconds`() {
+        orchestrator.dispatch(DashboardAction.SetScenario(Scenario.HEATWAVE))
+        
+        // Run for 30 seconds
+        for (i in 0 until 30) {
+            timeSource.advance(1000L)
+            orchestrator.tick()
+        }
+        
+        val alerts = orchestrator.getAlertManager().getAlerts()
+        val climateAlerts = alerts.filter { it.metricType == MetricType.CLIMATE }
+        assertTrue("Heatwave should produce climate alert within 30s", climateAlerts.isNotEmpty())
     }
     
     @Test

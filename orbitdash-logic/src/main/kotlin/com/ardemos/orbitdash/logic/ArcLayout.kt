@@ -15,7 +15,7 @@ data class Panel(
     val metric: MetricType? = null,
     val width: Float = 0.6f,
     val height: Float = 0.4f,
-    var visible: Boolean = true
+    val visible: Boolean = true
 )
 
 @Serializable
@@ -87,6 +87,8 @@ class ArcLayoutEngine {
         
         for ((rowIdx, row) in rows.withIndex()) {
             val rowRadius = layout.radius + rowIdx * layout.rowSpacing
+            // Offset Y by row to wrap properly (m13 fix)
+            val rowY = layout.centerY - (rowIdx * 0.5f) // Offset each row down
             
             // Calculate angular span for this row
             val totalAngle = minOf(180f, row.size * 30f) // Cap at 180 degrees
@@ -100,7 +102,7 @@ class ArcLayoutEngine {
                 // Calculate position on arc (facing center)
                 val x = layout.centerX + rowRadius * sin(angleRad)
                 val z = layout.centerZ - rowRadius * cos(angleRad)
-                val y = layout.centerY
+                val y = rowY
                 
                 val position = Vec3(x, y, z)
                 

@@ -28,7 +28,7 @@ class OrbitDashViewModelTest {
 
     @Test
     fun `initial state has NORMAL scenario and 1x speed`() = runTest {
-        viewModel = OrbitDashViewModel(seed = 42L)
+        viewModel = OrbitDashViewModel(seed = 42L, autoStart = false)
         val state = viewModel.state.value
         
         assertEquals(Scenario.NORMAL, state.scenario)
@@ -38,7 +38,7 @@ class OrbitDashViewModelTest {
 
     @Test
     fun `selecting metric updates selected metric in state`() = runTest {
-        viewModel = OrbitDashViewModel(seed = 42L)
+        viewModel = OrbitDashViewModel(seed = 42L, autoStart = false)
         viewModel.selectMetric(MetricType.CLIMATE)
         
         assertEquals(MetricType.CLIMATE, viewModel.state.value.selectedMetric)
@@ -46,7 +46,7 @@ class OrbitDashViewModelTest {
 
     @Test
     fun `setting window updates window minutes`() = runTest {
-        viewModel = OrbitDashViewModel(seed = 42L)
+        viewModel = OrbitDashViewModel(seed = 42L, autoStart = false)
         viewModel.setWindow(10)
         
         assertEquals(10, viewModel.state.value.windowMinutes)
@@ -54,7 +54,7 @@ class OrbitDashViewModelTest {
 
     @Test
     fun `setting scenario updates scenario in state`() = runTest {
-        viewModel = OrbitDashViewModel(seed = 42L)
+        viewModel = OrbitDashViewModel(seed = 42L, autoStart = false)
         viewModel.setScenario(Scenario.HEATWAVE)
         
         assertEquals(Scenario.HEATWAVE, viewModel.state.value.scenario)
@@ -62,7 +62,7 @@ class OrbitDashViewModelTest {
 
     @Test
     fun `setting speed updates speed in state`() = runTest {
-        viewModel = OrbitDashViewModel(seed = 42L)
+        viewModel = OrbitDashViewModel(seed = 42L, autoStart = false)
         viewModel.setSpeed(Speed.TEN_X)
         
         assertEquals(Speed.TEN_X, viewModel.state.value.speed)
@@ -70,7 +70,7 @@ class OrbitDashViewModelTest {
 
     @Test
     fun `toggling pause changes paused state`() = runTest {
-        viewModel = OrbitDashViewModel(seed = 42L)
+        viewModel = OrbitDashViewModel(seed = 42L, autoStart = false)
         
         assertFalse(viewModel.state.value.paused)
         viewModel.togglePause()
@@ -81,7 +81,7 @@ class OrbitDashViewModelTest {
 
     @Test
     fun `reset layout restores default layout`() = runTest {
-        viewModel = OrbitDashViewModel(seed = 42L)
+        viewModel = OrbitDashViewModel(seed = 42L, autoStart = false)
         viewModel.resetLayout()
         
         assertEquals(ArcLayout.default(), viewModel.state.value.layout)
@@ -89,28 +89,28 @@ class OrbitDashViewModelTest {
 
     @Test
     fun `10x speed advances 10 ticks per second`() = runTest {
-        viewModel = OrbitDashViewModel(seed = 42L)
+        viewModel = OrbitDashViewModel(seed = 42L, autoStart = false)
         viewModel.setSpeed(Speed.TEN_X)
         
-        // Initial ticks
-        val initialHistory = viewModel.state.value
-        assertEquals(0L, initialHistory.simulatorTimeMs)
+        // Run one tick to initialize
+        viewModel.tickForTest()
+        val initialTime = viewModel.state.value.simulatorTimeMs
         
-        // After a tick, should advance more at 10x
-        advanceTimeBy(1000)
+        // After another tick at 10x, should advance by 10 seconds
+        viewModel.tickForTest()
+        val afterTick = viewModel.state.value.simulatorTimeMs
         
-        val afterTick = viewModel.state.value
-        assertTrue(afterTick.simulatorTimeMs > 0)
+        assertEquals(initialTime + 10000, afterTick)  // 10 seconds at 10x
     }
 
     @Test
     fun `paused state does not advance time`() = runTest {
-        viewModel = OrbitDashViewModel(seed = 42L)
+        viewModel = OrbitDashViewModel(seed = 42L, autoStart = false)
         viewModel.togglePause()
         
         val beforePause = viewModel.state.value.simulatorTimeMs
         
-        advanceTimeBy(2000)
+        viewModel.tickForTest()
         
         val afterPause = viewModel.state.value.simulatorTimeMs
         assertEquals(beforePause, afterPause)

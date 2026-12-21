@@ -1,5 +1,7 @@
 package com.ardemos.orbitdash.logic
 
+import com.ardemos.core.logic.FakeTimeSource
+
 /**
  * Dashboard state and reducer for Orbit Dash.
  */
@@ -69,6 +71,8 @@ class DashboardOrchestrator(
         }
         
         repeat(ticksToAdvance) {
+            // Advance clock by 1 second per sub-tick
+            (timeSource as? FakeTimeSource)?.advance(1000L)
             val samples = simulator.tick()
             history.addSamples(samples)
             checkAlerts(samples)
@@ -86,17 +90,18 @@ class DashboardOrchestrator(
     
     private fun checkAlerts(samples: List<Sample>) {
         for (sample in samples) {
-            val (warningThreshold, criticalThreshold) = when (sample.metricType) {
-                MetricType.ENERGY -> 300.0 to 400.0
-                MetricType.CLIMATE -> 25.0 to 30.0
-                MetricType.NETWORK -> 100.0 to 10.0 // Inverted for outage
-                MetricType.OCCUPANCY -> 200.0 to 300.0
+            val (warningThreshold, criticalThreshold, lowIsBad) = when (sample.metricType) {
+                MetricType.ENERGY -> Triple(200.0, 250.0, false)  // Warning at 200, Critical at 250
+                MetricType.CLIMATE -> Triple(28.0, 35.0, false)   // Warning at 28°C, Critical at 35°C
+                MetricType.NETWORK -> Triple(100.0, 10.0, true)   // Low-is-bad: Warning below 100, Critical below 10
+                MetricType.OCCUPANCY -> Triple(60.0, 80.0, false) // Warning at 60, Critical at 80
             }
             
             alertManager.checkThreshold(
                 sample = sample,
                 warningThreshold = warningThreshold,
-                criticalThreshold = criticalThreshold
+                criticalThreshold = criticalThreshold,
+                lowIsBad = lowIsBad
             )
         }
     }

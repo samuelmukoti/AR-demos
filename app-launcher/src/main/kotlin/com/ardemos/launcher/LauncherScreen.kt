@@ -107,14 +107,14 @@ private fun HeroHeader() {
             text = "AR Demos",
             style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.Black,
-            color = Color.White,
+            color = Suite.palette.onGlass,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = "Android XR · ARCore · XREAL Aura",
             style = MaterialTheme.typography.bodyLarge,
-            color = Color(0xB3FFFFFF),
+            color = Suite.palette.onGlassMuted,
             textAlign = TextAlign.Center
         )
     }
@@ -282,7 +282,7 @@ private fun CapabilityRow(icon: androidx.compose.ui.graphics.vector.ImageVector,
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (supported) Color(0xFF4CE0A0) else Color(0xB3FFFFFF),
+            tint = if (supported) Color(0xFF4CE0A0) else Suite.palette.onGlassMuted,
             modifier = Modifier.size(20.dp)
         )
         Text(

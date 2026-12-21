@@ -246,7 +246,7 @@ private fun LineChart(
         val chartWidth = width - padding * 2
         val chartHeight = height - padding * 2
         
-        val range = maxValue - minValue
+        val range = (maxValue - minValue).takeIf { it > 1e-6f } ?: 1f
         val step = chartWidth / (values.size - 1).coerceAtLeast(1)
         
         // Gradient fill
@@ -439,11 +439,25 @@ private fun ZoneTile(
     modifier: Modifier = Modifier
 ) {
     val palette = Suite.palette
+    
+    // Use same thresholds as Dashboard.checkAlerts
+    val (warningThreshold, criticalThreshold, lowIsBad) = when (metric) {
+        MetricType.ENERGY -> Triple(200.0, 250.0, false)
+        MetricType.CLIMATE -> Triple(28.0, 35.0, false)
+        MetricType.NETWORK -> Triple(100.0, 10.0, true)
+        MetricType.OCCUPANCY -> Triple(60.0, 80.0, false)
+    }
+    
+    val effectiveValue = if (lowIsBad) -value else value
+    val effectiveWarning = if (lowIsBad) -warningThreshold else warningThreshold
+    val effectiveCritical = if (lowIsBad) -criticalThreshold else criticalThreshold
+    
     val status = when {
-        value > metric.maxRange * 0.8 -> "Critical"
-        value > metric.maxRange * 0.6 -> "Warning"
+        effectiveValue >= effectiveCritical -> "Critical"
+        effectiveValue >= effectiveWarning -> "Warning"
         else -> "Normal"
     }
+    
     val statusColor = when (status) {
         "Critical" -> palette.danger
         "Warning" -> palette.warning
