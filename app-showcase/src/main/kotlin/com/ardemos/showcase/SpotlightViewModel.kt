@@ -54,6 +54,10 @@ class SpotlightViewModel : ViewModel() {
     private val products = ProductCatalog.allProducts()
     private var turntable = Turntable(SystemTimeSource(), idleTimeoutMs = 2000L, autoRotateSpeed = 20f, friction = 0.92f)
     
+    // M21: Keep yaw in separate state flow, not in the main UI state to avoid recomposing everything
+    private val _currentYaw = MutableStateFlow(0f)
+    val currentYaw: StateFlow<Float> = _currentYaw.asStateFlow()
+    
     init {
         startAutoRotate()
     }
@@ -61,8 +65,8 @@ class SpotlightViewModel : ViewModel() {
     private fun startAutoRotate() {
         viewModelScope.launch {
             while (true) {
-                turntable.update(0.016f)
-                _uiState.value = _uiState.value.copy(currentYaw = turntable.getYaw())
+                turntable.update(0.016f)  // 60 FPS
+                _currentYaw.value = turntable.getYaw()
                 delay(16)
             }
         }
@@ -124,6 +128,11 @@ class SpotlightViewModel : ViewModel() {
         turntable.drag(deltaYaw)
     }
     
+    // M14: Turn the product to face a specific yaw
+    fun turnTo(targetYaw: Float) {
+        turntable.turnTo(targetYaw)
+    }
+    
     fun addToBag() {
         val state = _uiState.value
         val configured = ConfiguredItem(
@@ -136,9 +145,9 @@ class SpotlightViewModel : ViewModel() {
         _uiState.value = state.copy(bag = newBag)
     }
     
-    fun changeQuantity(productId: String, unitPrice: Int, newQuantity: Int) {
+    fun changeQuantity(productId: String, variantId: String, selectedOptions: Set<String>, newQuantity: Int) {
         val state = _uiState.value
-        val newBag = Pricing.changeQuantity(state.bag, productId, unitPrice, newQuantity)
+        val newBag = Pricing.changeQuantity(state.bag, productId, variantId, selectedOptions, newQuantity)
         _uiState.value = state.copy(bag = newBag)
     }
     

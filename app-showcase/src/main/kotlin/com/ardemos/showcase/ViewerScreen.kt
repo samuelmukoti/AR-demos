@@ -20,11 +20,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ardemos.core.logic.*
 import com.ardemos.core.xr.*
 import com.ardemos.spotlight.logic.*
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,6 +38,7 @@ fun ViewerScreen(
     onShowBag: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val currentYaw by viewModel.currentYaw.collectAsState()
     val modeState = rememberDemoModeState(preferPreview = true)
     val stageState = rememberStageState()
     val accent = Color(0xFFFF6FB5)
@@ -59,21 +64,27 @@ fun ViewerScreen(
         }
     )
     
+    // M15: Adjust pose for size mode to keep base on surface
+    val basePose = Pose3(translation = Vec3(0f, 0f, 0f), rotation = Quats.yawDegrees(currentYaw))
+    val adjustedPose = adjustPoseForSizeMode(product, uiState.sizeMode, basePose)
+    
     val placedModels = listOf(
         PlacedModel(
             key = "product",
             model = animatedModel,
-            pose = Pose3(translation = Vec3(0f, 0f, 0f), rotation = Quats.yawDegrees(uiState.currentYaw)),
+            pose = adjustedPose,
             scale = scale
         )
     )
     
+    // B3: Enable dragModels for turntable spin
     val config = StageConfig(
         previewTarget = Vec3(0f, 0.15f, 0f),
         previewDistance = if (uiState.sizeMode == SizeMode.INSPECT) 0.8f else 1.1f,
         groundRadius = 0.5f,
         groundColor = 0xFF1B2333.toInt(),
-        groundRingColor = 0xFF3A4A66.toInt()
+        groundRingColor = 0xFF3A4A66.toInt(),
+        dragModels = true  // B3: enable drag-to-spin
     )
     
     Box(modifier = Modifier.fillMaxSize()) {
@@ -84,10 +95,12 @@ fun ViewerScreen(
             state = stageState,
             config = config,
             onDrag = { drag ->
-                if (drag.phase == DragPhase.MOVE && drag.deltaPx != Offset.Zero) {
+                // B3: Route drag deltas to turntable
+                if (drag.deltaPx != Offset.Zero) {
                     viewModel.drag(drag.deltaPx.x * 0.5f)
                 }
-            }
+            },
+            onArUnavailable = { modeState.select(DemoMode.PREVIEW) }  // M12: AR fallback
         ) {
             Box(
                 modifier = Modifier
@@ -114,20 +127,24 @@ fun ViewerScreen(
                     ModeSwitcher(modeState)
                 }
                 
+                // M22: Move coach mark to top center so it's visible above bottom sheet
                 CoachMark(
                     coachLine(stageState.status, modeState.mode),
                     Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 120.dp)
+                        .align(Alignment.TopCenter)
+                        .padding(top = 100.dp)
                 )
                 
+                // B2: Fix hotspot positioning with proper pixel-to-dp conversion and yaw/explode tracking
                 HotspotOverlay(
                     product = product,
                     uiState = uiState,
                     stageState = stageState,
                     viewModel = viewModel,
                     scale = scale,
-                    currentYaw = uiState.currentYaw
+                    currentYaw = currentYaw,
+                    productPose = adjustedPose,
+                    explodedPoses = explodedPoses
                 )
                 
                 if (uiState.explodeT > 0.1f) {
@@ -135,7 +152,9 @@ fun ViewerScreen(
                         product = product,
                         explodeT = uiState.explodeT,
                         stageState = stageState,
-                        scale = scale
+                        scale = scale,
+                        currentYaw = currentYaw,
+                        productPose = adjustedPose
                     )
                 }
             }
@@ -164,30 +183,42 @@ fun HotspotOverlay(
     stageState: StageState,
     viewModel: SpotlightViewModel,
     scale: Float,
-    currentYaw: Float
+    currentYaw: Float,
+    productPose: Pose3,
+    explodedPoses: Map<String, Pose3>
 ) {
-    stageState.frame
+    stageState.frame  // Re-project every frame
+    
+    val density = LocalDensity.current
     
     for (hotspot in product.hotspots) {
         val part = product.model.parts.find { it.id == hotspot.partId } ?: continue
-        val partBounds = part.localBounds()
-        val localCenter = (partBounds.min + partBounds.max) * 0.5f
-        val scaledCenter = localCenter * scale
         
-        val stagePoint = Vec3(
-            scaledCenter.x,
-            scaledCenter.y,
-            scaledCenter.z
-        )
+        // B2: Use hotspotWorldPosition with correct yaw, scale, pose, and explode offsets
+        val stagePoint = hotspotWorldPosition(
+            product = product,
+            hotspotId = hotspot.id,
+            productYawDegrees = currentYaw,
+            productScale = scale,
+            productPose = productPose,
+            explodeOffsets = explodedPoses
+        ) ?: continue
         
+        // B2: Project to screen pixels
         val screenPos = stageState.projector.project(stagePoint)
         
         if (screenPos != null) {
             val isSelected = uiState.selectedHotspotId == hotspot.id
             
+            // B2: Convert pixels to dp for positioning
             Box(
                 modifier = Modifier
-                    .offset(screenPos.x.dp - 14.dp, screenPos.y.dp - 14.dp)
+                    .offset { 
+                        IntOffset(
+                            (screenPos.x - with(density) { 14.dp.toPx() }).roundToInt(),
+                            (screenPos.y - with(density) { 14.dp.toPx() }).roundToInt()
+                        )
+                    }
                     .size(28.dp)
                     .clip(CircleShape)
                     .background(
@@ -198,6 +229,16 @@ fun HotspotOverlay(
                     )
                     .border(2.dp, if (isSelected) Suite.palette.accent else Color.White, CircleShape)
                     .clickable {
+                        // M14: Turn product to face the hotspot when selected
+                        if (!isSelected) {
+                            val targetYaw = faceHotspotYaw(
+                                product = product,
+                                hotspotId = hotspot.id,
+                                cameraPosition = Vec3(0f, 0f, 1f),  // Camera at +Z in preview
+                                productPosition = productPose.translation
+                            )
+                            viewModel.turnTo(targetYaw)
+                        }
                         viewModel.selectHotspot(if (isSelected) null else hotspot.id)
                     },
                 contentAlignment = Alignment.Center
@@ -205,14 +246,19 @@ fun HotspotOverlay(
                 Text(
                     text = (product.hotspots.indexOf(hotspot) + 1).toString(),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (isSelected) Color(0xFF0B0F17) else Color(0xFF0B0F17)
+                    color = Color(0xFF0B0F17)
                 )
             }
             
             if (isSelected) {
                 Box(
                     modifier = Modifier
-                        .offset(screenPos.x.dp + 20.dp, screenPos.y.dp - 40.dp)
+                        .offset { 
+                            IntOffset(
+                                (screenPos.x - with(density) { 14.dp.toPx() } + with(density) { 20.dp.toPx() }).roundToInt(),
+                                (screenPos.y - with(density) { 14.dp.toPx() } - with(density) { 40.dp.toPx() }).roundToInt()
+                            )
+                        }
                         .width(220.dp)
                 ) {
                     GlassCard(corner = 16.dp, padding = 12.dp) {
@@ -239,31 +285,46 @@ fun PartLabelsOverlay(
     product: Product,
     explodeT: Float,
     stageState: StageState,
-    scale: Float
+    scale: Float,
+    currentYaw: Float,
+    productPose: Pose3
 ) {
-    stageState.frame
+    stageState.frame  // Re-project every frame
     
+    val density = LocalDensity.current
     val explodedPoses = explode(product, explodeT)
     
     for (part in product.model.parts) {
         val pose = explodedPoses[part.id] ?: continue
-        val partBounds = part.localBounds()
-        val center = (partBounds.min + partBounds.max) * 0.5f
-        val explodedCenter = pose.translation + (center - part.localPose.translation)
         
-        val screenPos = stageState.projector.project(explodedCenter)
+        // Compute part center in local space, then apply explode offset, scale, rotation, translation
+        val partBounds = part.localBounds()
+        val localCenter = (partBounds.min + partBounds.max) * 0.5f
+        val baseCenter = pose.translation
+        val localWithExplode = baseCenter + (localCenter - part.localPose.translation)
+        
+        val scaledCenter = localWithExplode * scale
+        val rotatedCenter = Quats.yawDegrees(currentYaw).rotate(scaledCenter)
+        val stagePoint = productPose.translation + rotatedCenter
+        
+        val screenPos = stageState.projector.project(stagePoint)
         
         if (screenPos != null) {
             Box(
                 modifier = Modifier
-                    .offset(screenPos.x.dp - 30.dp, screenPos.y.dp - 30.dp)
+                    .offset { 
+                        IntOffset(
+                            (screenPos.x - with(density) { 30.dp.toPx() }).roundToInt(),
+                            (screenPos.y - with(density) { 30.dp.toPx() }).roundToInt()
+                        )
+                    }
                     .clip(RoundedCornerShape(8.dp))
                     .background(Suite.palette.glass)
                     .border(1.dp, Suite.palette.accent, RoundedCornerShape(8.dp))
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
-                    part.id,
+                    part.id,  // M11: TODO add displayName to parts
                     style = MaterialTheme.typography.labelSmall,
                     color = Suite.palette.onGlass
                 )
@@ -310,6 +371,15 @@ fun BottomSheet(
                 }
                 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // M13: Add Compare button to make the feature accessible
+                    GlassIconButton(
+                        Icons.Rounded.CompareArrows,
+                        "Compare",
+                        onClick = {
+                            // Open a picker for the second product
+                            viewModel.navigateToScreen(SpotlightUiState.Screen.COMPARE)
+                        }
+                    )
                     GlassIconButton(
                         if (uiState.sizeMode == SizeMode.TRUE_SIZE) Icons.Rounded.Height else Icons.Rounded.Search,
                         "Size mode",

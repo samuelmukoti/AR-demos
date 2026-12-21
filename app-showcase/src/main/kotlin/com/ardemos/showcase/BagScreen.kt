@@ -82,7 +82,7 @@ fun BagScreen(
                             line = line,
                             accent = accent,
                             onQuantityChange = { newQty ->
-                                viewModel.changeQuantity(line.productId, line.unitPrice, newQty)
+                                viewModel.changeQuantity(line.productId, line.variantId, line.selectedOptions, newQty)
                             }
                         )
                     }
@@ -170,6 +170,28 @@ fun BagLineCard(
                     style = MaterialTheme.typography.titleMedium,
                     color = Suite.palette.onGlass
                 )
+                // M18: Show variant and options in bag
+                val variantName = getProductById(line.productId)?.variants?.find { it.id == line.variantId }?.name
+                val optionNames = getProductById(line.productId)?.options
+                    ?.filter { it.id in line.selectedOptions }
+                    ?.joinToString(" · ") { it.name }
+                
+                val configText = buildString {
+                    if (variantName != null) append(variantName)
+                    if (optionNames != null) {
+                        if (this.isNotEmpty()) append(" · ")
+                        append(optionNames)
+                    }
+                }
+                
+                if (configText.isNotEmpty()) {
+                    Text(
+                        configText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Suite.palette.onGlassMuted
+                    )
+                }
+                
                 Text(
                     Pricing.formatPrice(line.unitPrice),
                     style = MaterialTheme.typography.bodyMedium,
@@ -221,4 +243,8 @@ fun BagLineCard(
             )
         }
     }
+}
+
+private fun getProductById(id: String): Product? {
+    return ProductCatalog.allProducts().find { it.id == id }
 }

@@ -13,6 +13,8 @@ data class ConfiguredItem(
 data class BagLine(
     val productId: String,
     val productName: String,
+    val variantId: String,
+    val selectedOptions: Set<String>,
     val unitPrice: Int,
     val quantity: Int
 ) {
@@ -58,9 +60,11 @@ object Pricing {
         
         val unitPrice = calculateUnitPrice(product, configured.variantId, configured.selectedOptions)
         
+        // M18: Match on (productId, variantId, options), not just price
         val existingLine = bag.lines.find { 
             it.productId == configured.productId && 
-            it.unitPrice == unitPrice 
+            it.variantId == configured.variantId &&
+            it.selectedOptions == configured.selectedOptions
         }
         
         return if (existingLine != null) {
@@ -76,6 +80,8 @@ object Pricing {
             val newLine = BagLine(
                 productId = configured.productId,
                 productName = product.name,
+                variantId = configured.variantId,
+                selectedOptions = configured.selectedOptions,
                 unitPrice = unitPrice,
                 quantity = configured.quantity
             )
@@ -83,9 +89,11 @@ object Pricing {
         }
     }
     
-    fun changeQuantity(bag: Bag, productId: String, unitPrice: Int, newQuantity: Int): Bag {
+    fun changeQuantity(bag: Bag, productId: String, variantId: String, selectedOptions: Set<String>, newQuantity: Int): Bag {
         val updatedLines = bag.lines.map { line ->
-            if (line.productId == productId && line.unitPrice == unitPrice) {
+            if (line.productId == productId && 
+                line.variantId == variantId &&
+                line.selectedOptions == selectedOptions) {
                 line.copy(quantity = newQuantity)
             } else {
                 line

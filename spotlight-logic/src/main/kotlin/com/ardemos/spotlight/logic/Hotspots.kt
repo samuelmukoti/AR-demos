@@ -2,17 +2,16 @@ package com.ardemos.spotlight.logic
 
 import com.ardemos.core.logic.*
 import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.PI
 
 fun hotspotWorldPosition(
     product: Product,
     hotspotId: String,
-    productYaw: Float,
+    productYawDegrees: Float,
     productScale: Float,
-    productPose: Pose3
+    productPose: Pose3,
+    explodeOffsets: Map<String, Pose3>? = null
 ): Vec3? {
     val hotspot = product.hotspots.find { it.id == hotspotId } ?: return null
     val part = product.model.parts.find { it.id == hotspot.partId } ?: return null
@@ -20,13 +19,20 @@ fun hotspotWorldPosition(
     val partBounds = part.localBounds()
     val localCenter = (partBounds.min + partBounds.max) * 0.5f
     
-    val scaledCenter = localCenter * productScale
-    val worldCenter = productPose.transformPoint(scaledCenter)
+    // Apply explode offset if provided
+    val explodedPose = explodeOffsets?.get(part.id)
+    val baseCenter = if (explodedPose != null) {
+        explodedPose.translation
+    } else {
+        part.localPose.translation
+    }
+    val localWithExplode = baseCenter + (localCenter - part.localPose.translation)
     
-    val rotationMatrix = Quats.yaw(productYaw)
-    val rotatedCenter = rotationMatrix.rotate(worldCenter)
+    // Scale, then apply product rotation, then translation (in correct order)
+    val scaledCenter = localWithExplode * productScale
+    val rotatedCenter = Quats.yawDegrees(productYawDegrees).rotate(scaledCenter)
     
-    return rotatedCenter + productPose.translation
+    return productPose.translation + rotatedCenter
 }
 
 fun faceHotspotYaw(
@@ -45,20 +51,9 @@ fun faceHotspotYaw(
     val cameraAngle = atan2(toCamera.x, toCamera.z)
     
     val currentAngle = atan2(localCenter.x, localCenter.z)
-    val yawNeeded = cameraAngle - currentAngle
+    val yawNeededRad = cameraAngle - currentAngle
+    val yawNeeded = (yawNeededRad * 180.0 / PI).toFloat()
     
-    val normalizedYaw = normalizeDegrees(yawNeeded)
-    
-    if (abs(normalizedYaw) <= 180f) {
-        return normalizedYaw
-    } else {
-        return normalizedYaw - 360f * kotlin.math.sign(normalizedYaw)
-    }
-}
-
-private fun normalizeDegrees(degrees: Float): Float {
-    var normalized = degrees % 360f
-    if (normalized > 180f) normalized -= 360f
-    if (normalized < -180f) normalized += 360f
-    return normalized
+    // Normalize to (-180, 180]
+    return ((yawNeeded % 360f + 540f) % 360f) - 180f
 }

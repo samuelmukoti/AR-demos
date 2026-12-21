@@ -72,10 +72,9 @@ class PricingTest {
     fun `change quantity to zero removes line`() {
         val product = ProductCatalog.headphones()
         val configured = ConfiguredItem("headphones", "midnight", emptySet(), 1)
-        val unitPrice = Pricing.calculateUnitPrice(product, "midnight", emptySet())
         
         var bag = Pricing.addToBag(Bag(emptyList()), configured)
-        bag = Pricing.changeQuantity(bag, "headphones", unitPrice, 0)
+        bag = Pricing.changeQuantity(bag, "headphones", "midnight", emptySet(), 0)
         
         assertEquals(0, bag.lines.size)
         assertEquals(0, bag.total)
