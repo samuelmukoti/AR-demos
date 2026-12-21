@@ -189,4 +189,9 @@ class OrbitDashViewModel(
         orchestrator.dispatch(DashboardAction.UpdateLayout(ArcLayout.default()))
         _state.value = orchestrator.getState()
     }
+
+    fun setLayout(layout: ArcLayout) {
+        orchestrator.dispatch(DashboardAction.UpdateLayout(layout))
+        _state.value = orchestrator.getState()
+    }
 }

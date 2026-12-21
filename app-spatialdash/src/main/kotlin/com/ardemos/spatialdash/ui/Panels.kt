@@ -40,6 +40,13 @@ import com.ardemos.core.xr.*
 import com.ardemos.orbitdash.logic.*
 import kotlin.math.roundToInt
 
+/** Live per-metric stats and sparkline samples, provided once at the screen root. */
+data class KpiExtras(
+    val stats: Map<MetricType, WindowStats?> = emptyMap(),
+    val sparklines: Map<MetricType, List<Sample>> = emptyMap(),
+)
+val LocalKpiExtras = androidx.compose.runtime.staticCompositionLocalOf { KpiExtras() }
+
 @Composable
 fun OverviewPanel(
     kpis: Map<MetricType, Double>,
@@ -84,7 +91,8 @@ private fun KpiTile(
         targetValue = value.toFloat(),
         label = "kpi_value"
     )
-    val trend = remember(value) { calculateTrend(value) }
+    val extras = LocalKpiExtras.current
+    val trend = extras.stats[metric]?.trend ?: Trend.FLAT
     val trendColor = when (trend) {
         Trend.UP -> palette.success
         Trend.DOWN -> palette.danger
@@ -130,7 +138,7 @@ private fun KpiTile(
                 )
                 Spacer(Modifier.width(4.dp))
                 Sparkline(
-                    metric = metric,
+                    samples = extras.sparklines[metric].orEmpty(),
                     color = palette.accent,
                     modifier = Modifier.weight(1f).height(20.dp)
                 )
@@ -141,35 +149,23 @@ private fun KpiTile(
 
 @Composable
 private fun Sparkline(
-    metric: MetricType,
+    samples: List<Sample>,
     color: Color,
     modifier: Modifier = Modifier
 ) {
-    // Placeholder - would use actual data from ViewModel
     Canvas(modifier) {
-        val width = size.width
-        val height = size.height
-        val points = 20
-        val step = width / points
-        
+        if (samples.size < 2) return@Canvas
+        val min = samples.minOf { it.value }; val max = samples.maxOf { it.value }
+        val span = (max - min).takeIf { it > 1e-9 } ?: 1.0
+        val t0 = samples.first().timestampMs; val tSpan = (samples.last().timestampMs - t0).coerceAtLeast(1L).toFloat()
         val path = Path()
-        repeat(points) { i ->
-            val x = i * step
-            val y = height * (0.3f + 0.4f * (i.toFloat() / points))
+        samples.forEachIndexed { i, smp ->
+            val x = (smp.timestampMs - t0) / tSpan * size.width
+            val y = size.height * (1f - ((smp.value - min) / span).toFloat())
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        
-        drawPath(
-            path = path,
-            color = color,
-            style = Stroke(width = 2.dp.toPx())
-        )
+        drawPath(path = path, color = color, style = Stroke(width = 2.dp.toPx()))
     }
-}
-
-private fun calculateTrend(value: Double): Trend {
-    // Simple mock - in real app would use Stats.calculate()
-    return if (value > 100) Trend.UP else if (value < 50) Trend.DOWN else Trend.FLAT
 }
 
 @Composable
