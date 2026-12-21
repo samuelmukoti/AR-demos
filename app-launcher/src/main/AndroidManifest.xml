@@ -6,6 +6,10 @@
 
     <queries>
         <package android:name="com.google.ar.core" />
+        <package android:name="com.samuelmukoti.ardemos.wobblestack" />
+        <package android:name="com.samuelmukoti.ardemos.roomcraft" />
+        <package android:name="com.samuelmukoti.ardemos.spotlight" />
+        <package android:name="com.samuelmukoti.ardemos.orbitdash" />
     </queries>
 
     <application
