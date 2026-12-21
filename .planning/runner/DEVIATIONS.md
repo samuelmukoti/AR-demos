@@ -20,3 +20,9 @@ One line each. Pragmatic calls made during implementation, and anything cut.
 - App: tapping a spool's projected icon to focus it works in Preview; in AR and XR the Focus button (and gaze in XR) targets the nearest eligible spool instead.
 - App: arrow buttons are off by default on phones (swipe is primary) and can be enabled in Settings or the pause card; they are always shown in the XR control panel.
 - App: the countdown is three 0.7 s beats driven by the renderer's frame clock; the simulation does not tick during it.
+- XR: session features are configured with `session.config.copy(handTracking = …, eyeTracking = …, deviceTracking = …, planeTracking = …)` (the API the rest of the suite already compiles against) rather than `Config.Builder`; each feature is tried separately and only the failing one is dropped.
+- XR: CUT the 3D menu tokens (triangle / sun) with 850 ms gaze dwell. Menus stay on spatial panels driven by pinch, point and the puck; gaze is used in play for fork beacons and spool focus. Reason: time, and it needs a second spatial scene before a run exists.
+- XR: hand calibration is optional before Start (buttons always work); after a hand-loss pause, 400 ms of stable neutral counts as the explicit Resume and starts the countdown.
+- XR: look calibration shows the gold beacon at centre, then left and right at 1.5× the fork-beacon offset, 400 ms each; a failure restarts from centre rather than disabling look.
+- XR: HUD and control panel offsets (HUD +300 dp up, controls −330 dp down) and the pad offset (0.32 m below and 0.15 m nearer than the recommended content box centre) are first guesses that need tuning on an Aura.
+- XR: hand joints are read from `Hand.state.value` on every `session.state` update and timed with `CoreState.timeMark`; a 2 s window with no tracked hand marks Hands as "Not seen" in the status line without disabling the feature.
