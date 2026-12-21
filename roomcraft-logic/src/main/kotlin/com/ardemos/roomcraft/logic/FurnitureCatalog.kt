@@ -36,43 +36,43 @@ object FurnitureCatalog {
             PartSpec(
                 id = "seat",
                 primitive = Primitive.BOX,
-                size = Vec3(45f, 5f, 45f),
-                localPose = Pose3(Vec3(0f, 45f, 0f)),
+                size = Vec3(0.45f, 0.05f, 0.45f),
+                localPose = Pose3(Vec3(0f, 0.45f, 0f)),
                 color = rgb(0x8B7355)
             ),
             PartSpec(
                 id = "backrest",
                 primitive = Primitive.BOX,
-                size = Vec3(45f, 50f, 5f),
-                localPose = Pose3(Vec3(0f, 72.5f, -20f)),
+                size = Vec3(0.45f, 0.5f, 0.05f),
+                localPose = Pose3(Vec3(0f, 0.725f, -0.2f)),
                 color = rgb(0x8B7355)
             ),
             PartSpec(
                 id = "leg_fl",
                 primitive = Primitive.BOX,
-                size = Vec3(5f, 45f, 5f),
-                localPose = Pose3(Vec3(-18f, 22.5f, 18f)),
+                size = Vec3(0.05f, 0.45f, 0.05f),
+                localPose = Pose3(Vec3(-0.18f, 0.225f, 0.18f)),
                 color = rgb(0x6B5335)
             ),
             PartSpec(
                 id = "leg_fr",
                 primitive = Primitive.BOX,
-                size = Vec3(5f, 45f, 5f),
-                localPose = Pose3(Vec3(18f, 22.5f, 18f)),
+                size = Vec3(0.05f, 0.45f, 0.05f),
+                localPose = Pose3(Vec3(0.18f, 0.225f, 0.18f)),
                 color = rgb(0x6B5335)
             ),
             PartSpec(
                 id = "leg_bl",
                 primitive = Primitive.BOX,
-                size = Vec3(5f, 45f, 5f),
-                localPose = Pose3(Vec3(-18f, 22.5f, -18f)),
+                size = Vec3(0.05f, 0.45f, 0.05f),
+                localPose = Pose3(Vec3(-0.18f, 0.225f, -0.18f)),
                 color = rgb(0x6B5335)
             ),
             PartSpec(
                 id = "leg_br",
                 primitive = Primitive.BOX,
-                size = Vec3(5f, 45f, 5f),
-                localPose = Pose3(Vec3(18f, 22.5f, -18f)),
+                size = Vec3(0.05f, 0.45f, 0.05f),
+                localPose = Pose3(Vec3(0.18f, 0.225f, -0.18f)),
                 color = rgb(0x6B5335)
             )
         )
@@ -99,36 +99,36 @@ object FurnitureCatalog {
             PartSpec(
                 id = "tabletop",
                 primitive = Primitive.BOX,
-                size = Vec3(150f, 5f, 90f),
-                localPose = Pose3(Vec3(0f, 75f, 0f)),
+                size = Vec3(1.5f, 0.05f, 0.9f),
+                localPose = Pose3(Vec3(0f, 0.75f, 0f)),
                 color = rgb(0x8B7355)
             ),
             PartSpec(
                 id = "leg_1",
                 primitive = Primitive.BOX,
-                size = Vec3(8f, 70f, 8f),
-                localPose = Pose3(Vec3(-65f, 35f, -35f)),
+                size = Vec3(0.08f, 0.7f, 0.08f),
+                localPose = Pose3(Vec3(-0.65f, 0.35f, -0.35f)),
                 color = rgb(0x6B5335)
             ),
             PartSpec(
                 id = "leg_2",
                 primitive = Primitive.BOX,
-                size = Vec3(8f, 70f, 8f),
-                localPose = Pose3(Vec3(65f, 35f, -35f)),
+                size = Vec3(0.08f, 0.7f, 0.08f),
+                localPose = Pose3(Vec3(0.65f, 0.35f, -0.35f)),
                 color = rgb(0x6B5335)
             ),
             PartSpec(
                 id = "leg_3",
                 primitive = Primitive.BOX,
-                size = Vec3(8f, 70f, 8f),
-                localPose = Pose3(Vec3(-65f, 35f, 35f)),
+                size = Vec3(0.08f, 0.7f, 0.08f),
+                localPose = Pose3(Vec3(-0.65f, 0.35f, 0.35f)),
                 color = rgb(0x6B5335)
             ),
             PartSpec(
                 id = "leg_4",
                 primitive = Primitive.BOX,
-                size = Vec3(8f, 70f, 8f),
-                localPose = Pose3(Vec3(65f, 35f, 35f)),
+                size = Vec3(0.08f, 0.7f, 0.08f),
+                localPose = Pose3(Vec3(0.65f, 0.35f, 0.35f)),
                 color = rgb(0x6B5335)
             )
         )
@@ -155,50 +155,50 @@ object FurnitureCatalog {
             PartSpec(
                 id = "base",
                 primitive = Primitive.BOX,
-                size = Vec3(200f, 40f, 85f),
-                localPose = Pose3(Vec3(0f, 20f, 0f)),
+                size = Vec3(2.0f, 0.4f, 0.85f),
+                localPose = Pose3(Vec3(0f, 0.2f, 0f)),
                 color = rgb(0x4A6FA5)
             ),
             PartSpec(
                 id = "backrest",
                 primitive = Primitive.BOX,
-                size = Vec3(200f, 45f, 15f),
-                localPose = Pose3(Vec3(0f, 62.5f, -35f)),
+                size = Vec3(2.0f, 0.45f, 0.15f),
+                localPose = Pose3(Vec3(0f, 0.625f, -0.35f)),
                 color = rgb(0x4A6FA5)
             ),
             PartSpec(
                 id = "armrest_left",
                 primitive = Primitive.BOX,
-                size = Vec3(15f, 35f, 85f),
-                localPose = Pose3(Vec3(-92.5f, 57.5f, 0f)),
+                size = Vec3(0.15f, 0.35f, 0.85f),
+                localPose = Pose3(Vec3(-0.925f, 0.575f, 0f)),
                 color = rgb(0x3A5F95)
             ),
             PartSpec(
                 id = "armrest_right",
                 primitive = Primitive.BOX,
-                size = Vec3(15f, 35f, 85f),
-                localPose = Pose3(Vec3(92.5f, 57.5f, 0f)),
+                size = Vec3(0.15f, 0.35f, 0.85f),
+                localPose = Pose3(Vec3(0.925f, 0.575f, 0f)),
                 color = rgb(0x3A5F95)
             ),
             PartSpec(
                 id = "cushion_1",
                 primitive = Primitive.BOX,
-                size = Vec3(60f, 15f, 70f),
-                localPose = Pose3(Vec3(-65f, 47.5f, 5f)),
+                size = Vec3(0.6f, 0.15f, 0.7f),
+                localPose = Pose3(Vec3(-0.65f, 0.475f, 0.05f)),
                 color = rgb(0x5A7FB5)
             ),
             PartSpec(
                 id = "cushion_2",
                 primitive = Primitive.BOX,
-                size = Vec3(60f, 15f, 70f),
-                localPose = Pose3(Vec3(0f, 47.5f, 5f)),
+                size = Vec3(0.6f, 0.15f, 0.7f),
+                localPose = Pose3(Vec3(0f, 0.475f, 0.05f)),
                 color = rgb(0x5A7FB5)
             ),
             PartSpec(
                 id = "cushion_3",
                 primitive = Primitive.BOX,
-                size = Vec3(60f, 15f, 70f),
-                localPose = Pose3(Vec3(65f, 47.5f, 5f)),
+                size = Vec3(0.6f, 0.15f, 0.7f),
+                localPose = Pose3(Vec3(0.65f, 0.475f, 0.05f)),
                 color = rgb(0x5A7FB5)
             )
         )
@@ -225,22 +225,22 @@ object FurnitureCatalog {
             PartSpec(
                 id = "base",
                 primitive = Primitive.CYLINDER,
-                size = Vec3(30f, 2f, 30f),
-                localPose = Pose3(Vec3(0f, 1f, 0f)),
+                size = Vec3(0.3f, 0.02f, 0.3f),
+                localPose = Pose3(Vec3(0f, 0.01f, 0f)),
                 color = rgb(0x2F2F2F)
             ),
             PartSpec(
                 id = "pole",
                 primitive = Primitive.CYLINDER,
-                size = Vec3(3f, 150f, 3f),
-                localPose = Pose3(Vec3(0f, 77f, 0f)),
+                size = Vec3(0.03f, 1.5f, 0.03f),
+                localPose = Pose3(Vec3(0f, 0.77f, 0f)),
                 color = rgb(0x4F4F4F)
             ),
             PartSpec(
                 id = "shade",
                 primitive = Primitive.CONE,
-                size = Vec3(40f, 35f, 40f),
-                localPose = Pose3(Vec3(0f, 167.5f, 0f)),
+                size = Vec3(0.4f, 0.35f, 0.4f),
+                localPose = Pose3(Vec3(0f, 1.675f, 0f)),
                 color = rgb(0xFFF8DC),
                 emissive = true
             )
@@ -268,50 +268,50 @@ object FurnitureCatalog {
             PartSpec(
                 id = "left_side",
                 primitive = Primitive.BOX,
-                size = Vec3(3f, 180f, 30f),
-                localPose = Pose3(Vec3(-43.5f, 90f, 0f)),
+                size = Vec3(0.03f, 1.8f, 0.3f),
+                localPose = Pose3(Vec3(-0.435f, 0.9f, 0f)),
                 color = rgb(0x8B7355)
             ),
             PartSpec(
                 id = "right_side",
                 primitive = Primitive.BOX,
-                size = Vec3(3f, 180f, 30f),
-                localPose = Pose3(Vec3(43.5f, 90f, 0f)),
+                size = Vec3(0.03f, 1.8f, 0.3f),
+                localPose = Pose3(Vec3(0.435f, 0.9f, 0f)),
                 color = rgb(0x8B7355)
             ),
             PartSpec(
                 id = "shelf_1",
                 primitive = Primitive.BOX,
-                size = Vec3(84f, 3f, 30f),
-                localPose = Pose3(Vec3(0f, 180f, 0f)),
+                size = Vec3(0.84f, 0.03f, 0.3f),
+                localPose = Pose3(Vec3(0f, 1.8f, 0f)),
                 color = rgb(0x8B7355)
             ),
             PartSpec(
                 id = "shelf_2",
                 primitive = Primitive.BOX,
-                size = Vec3(84f, 3f, 30f),
-                localPose = Pose3(Vec3(0f, 135f, 0f)),
+                size = Vec3(0.84f, 0.03f, 0.3f),
+                localPose = Pose3(Vec3(0f, 1.35f, 0f)),
                 color = rgb(0x8B7355)
             ),
             PartSpec(
                 id = "shelf_3",
                 primitive = Primitive.BOX,
-                size = Vec3(84f, 3f, 30f),
-                localPose = Pose3(Vec3(0f, 90f, 0f)),
+                size = Vec3(0.84f, 0.03f, 0.3f),
+                localPose = Pose3(Vec3(0f, 0.9f, 0f)),
                 color = rgb(0x8B7355)
             ),
             PartSpec(
                 id = "shelf_4",
                 primitive = Primitive.BOX,
-                size = Vec3(84f, 3f, 30f),
-                localPose = Pose3(Vec3(0f, 45f, 0f)),
+                size = Vec3(0.84f, 0.03f, 0.3f),
+                localPose = Pose3(Vec3(0f, 0.45f, 0f)),
                 color = rgb(0x8B7355)
             ),
             PartSpec(
                 id = "shelf_5",
                 primitive = Primitive.BOX,
-                size = Vec3(84f, 3f, 30f),
-                localPose = Pose3(Vec3(0f, 3f, 0f)),
+                size = Vec3(0.84f, 0.03f, 0.3f),
+                localPose = Pose3(Vec3(0f, 0.03f, 0f)),
                 color = rgb(0x8B7355)
             )
         )
@@ -338,43 +338,43 @@ object FurnitureCatalog {
             PartSpec(
                 id = "pot",
                 primitive = Primitive.CYLINDER,
-                size = Vec3(25f, 30f, 25f),
-                localPose = Pose3(Vec3(0f, 15f, 0f)),
+                size = Vec3(0.25f, 0.3f, 0.25f),
+                localPose = Pose3(Vec3(0f, 0.15f, 0f)),
                 color = rgb(0x8B4513)
             ),
             PartSpec(
                 id = "soil",
                 primitive = Primitive.CYLINDER,
-                size = Vec3(23f, 2f, 23f),
-                localPose = Pose3(Vec3(0f, 29f, 0f)),
+                size = Vec3(0.23f, 0.02f, 0.23f),
+                localPose = Pose3(Vec3(0f, 0.29f, 0f)),
                 color = rgb(0x3E2723)
             ),
             PartSpec(
                 id = "trunk",
                 primitive = Primitive.CYLINDER,
-                size = Vec3(4f, 60f, 4f),
-                localPose = Pose3(Vec3(0f, 60f, 0f)),
+                size = Vec3(0.04f, 0.6f, 0.04f),
+                localPose = Pose3(Vec3(0f, 0.6f, 0f)),
                 color = rgb(0x654321)
             ),
             PartSpec(
                 id = "foliage_1",
                 primitive = Primitive.SPHERE,
-                size = Vec3(20f, 20f, 20f),
-                localPose = Pose3(Vec3(0f, 100f, 0f)),
+                size = Vec3(0.2f, 0.2f, 0.2f),
+                localPose = Pose3(Vec3(0f, 1.0f, 0f)),
                 color = rgb(0x228B22)
             ),
             PartSpec(
                 id = "foliage_2",
                 primitive = Primitive.SPHERE,
-                size = Vec3(18f, 18f, 18f),
-                localPose = Pose3(Vec3(-8f, 95f, 6f)),
+                size = Vec3(0.18f, 0.18f, 0.18f),
+                localPose = Pose3(Vec3(-0.08f, 0.95f, 0.06f)),
                 color = rgb(0x1E7B1E)
             ),
             PartSpec(
                 id = "foliage_3",
                 primitive = Primitive.SPHERE,
-                size = Vec3(18f, 18f, 18f),
-                localPose = Pose3(Vec3(8f, 95f, -6f)),
+                size = Vec3(0.18f, 0.18f, 0.18f),
+                localPose = Pose3(Vec3(0.08f, 0.95f, -0.06f)),
                 color = rgb(0x1E7B1E)
             )
         )
@@ -401,8 +401,8 @@ object FurnitureCatalog {
             PartSpec(
                 id = "rug",
                 primitive = Primitive.BOX,
-                size = Vec3(200f, 1f, 150f),
-                localPose = Pose3(Vec3(0f, 0.5f, 0f)),
+                size = Vec3(2.0f, 0.01f, 1.5f),
+                localPose = Pose3(Vec3(0f, 0.005f, 0f)),
                 color = rgb(0x8B0000)
             )
         )
@@ -429,22 +429,22 @@ object FurnitureCatalog {
             PartSpec(
                 id = "tabletop",
                 primitive = Primitive.CYLINDER,
-                size = Vec3(50f, 3f, 50f),
-                localPose = Pose3(Vec3(0f, 55f, 0f)),
+                size = Vec3(0.5f, 0.03f, 0.5f),
+                localPose = Pose3(Vec3(0f, 0.55f, 0f)),
                 color = rgb(0x8B7355)
             ),
             PartSpec(
                 id = "pole",
                 primitive = Primitive.CYLINDER,
-                size = Vec3(5f, 50f, 5f),
-                localPose = Pose3(Vec3(0f, 30f, 0f)),
+                size = Vec3(0.05f, 0.5f, 0.05f),
+                localPose = Pose3(Vec3(0f, 0.3f, 0f)),
                 color = rgb(0x6B5335)
             ),
             PartSpec(
                 id = "base",
                 primitive = Primitive.CYLINDER,
-                size = Vec3(35f, 3f, 35f),
-                localPose = Pose3(Vec3(0f, 1.5f, 0f)),
+                size = Vec3(0.35f, 0.03f, 0.35f),
+                localPose = Pose3(Vec3(0f, 0.015f, 0f)),
                 color = rgb(0x6B5335)
             )
         )
@@ -478,7 +478,8 @@ data class FurnitureItem(
     val colorSwatches: List<PartColor>
 ) {
     /**
-     * Create a recolored version of this item by changing all parts tagged as "main".
+     * Create a recolored version of this item by changing all "main" parts.
+     * Includes: seat, base, backrest, tabletop, shade, rug, pot, shelves (but not bookshelf sides).
      */
     fun withColor(color: PartColor): Model {
         val recoloredParts = model.parts.map { part ->
@@ -488,6 +489,7 @@ data class FurnitureItem(
                 part.id.contains("tabletop") ||
                 part.id.contains("shade") ||
                 part.id.contains("rug") ||
+                part.id.contains("pot") ||
                 (part.id.startsWith("shelf") && !part.id.contains("side"))) {
                 part.copy(color = color)
             } else {

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ardemos.core.logic.Vec3
+import com.ardemos.core.logic.Quats
 import com.ardemos.core.xr.*
 import com.ardemos.roomcraft.logic.FurnitureCatalog
 import com.ardemos.roomcraft.logic.Measuring
@@ -70,9 +71,14 @@ fun RoomcraftScreen(
             PlacedModel(
                 key = item.id,
                 model = model,
-                pose = com.ardemos.core.logic.Pose3(item.position),
+                pose = com.ardemos.core.logic.Pose3(
+                    translation = item.position,
+                    rotation = com.ardemos.core.logic.Quats.yawDegrees(item.yawDegrees)
+                ),
                 scale = item.scale,
-                highlightedParts = if (item.id == scene.selectedId) setOf("all") else emptySet(),
+                highlightedParts = if (item.id == scene.selectedId) 
+                    catalogItem.model.parts.map { it.id }.toSet() 
+                else emptySet(),
                 pickable = true
             )
         } else null
@@ -92,6 +98,11 @@ fun RoomcraftScreen(
             )
         } else null
     }
+    
+    // Accumulate twist rotation across events (B4: snapping with accumulated raw yaw)
+    var twistAccum by remember { mutableStateOf(0f) }
+    var twistBase by remember { mutableStateOf(0f) }
+    var isTransforming by remember { mutableStateOf(false) }
     
     DemoStage(
         mode = modeState.mode,
@@ -125,26 +136,56 @@ fun RoomcraftScreen(
             }
         },
         onDrag = { drag ->
-            // Drag to move selected item
-            val selectedId = scene.selectedId
-            if (selectedId != null && drag.surfacePoint != null) {
-                val point = drag.surfacePoint!!
-                viewModel.moveItem(selectedId, point)
+            // Drag to move the item under the finger (M2), not the selected item
+            when (drag.phase) {
+                com.ardemos.core.xr.DragPhase.START -> {
+                    // Commit any pending transform gesture first
+                    if (isTransforming) {
+                        viewModel.commitGesture()
+                        isTransforming = false
+                    }
+                    val pickedId = drag.pick?.modelKey
+                    if (pickedId != null && !pickedId.startsWith("__")) {
+                        viewModel.selectItem(pickedId)
+                        viewModel.beginGesture()
+                    }
+                }
+                com.ardemos.core.xr.DragPhase.MOVE -> {
+                    val pickedId = drag.pick?.modelKey
+                    val surfacePoint = drag.surfacePoint
+                    if (pickedId != null && !pickedId.startsWith("__") && surfacePoint != null) {
+                        viewModel.moveItemInGesture(pickedId, surfacePoint)
+                    }
+                }
+                com.ardemos.core.xr.DragPhase.END -> {
+                    viewModel.commitGesture()
+                }
             }
         },
         onTransform = { transform ->
             // Two-finger gesture: rotate and scale selected item
+            // B4: accumulate raw yaw, snap only on output
             val selectedId = scene.selectedId
             if (selectedId != null) {
                 val item = scene.items.find { it.id == selectedId }
                 if (item != null) {
-                    // Apply rotation
-                    val newYaw = item.yawDegrees + transform.rotationDegrees
-                    viewModel.rotateItem(selectedId, newYaw)
+                    if (!isTransforming) {
+                        // First event of gesture: capture base and begin gesture
+                        twistBase = item.yawDegrees
+                        twistAccum = 0f
+                        isTransforming = true
+                        viewModel.beginGesture()
+                    }
+                    
+                    // Accumulate raw rotation delta
+                    twistAccum += transform.rotationDegrees
+                    
+                    // Apply rotation with accumulated yaw (snapping happens in ViewModel)
+                    viewModel.rotateItemInGesture(selectedId, twistBase + twistAccum)
                     
                     // Apply scale
                     val newScale = item.scale * transform.zoom
-                    viewModel.scaleItem(selectedId, newScale)
+                    viewModel.scaleItemInGesture(selectedId, newScale)
                 }
             }
         },

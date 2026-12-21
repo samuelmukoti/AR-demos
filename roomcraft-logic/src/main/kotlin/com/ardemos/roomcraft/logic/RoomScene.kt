@@ -55,6 +55,8 @@ data class OBB(
 ) {
     /**
      * Get the four corners of this OBB in the XZ plane.
+     * Rotation matches Quats.yawDegrees: yawDegrees(90).rotate(+X) = -Z.
+     * Local corner (lx, lz) maps to world (cx + lx*c + lz*s, cz - lx*s + lz*c).
      */
     fun corners(): List<Vec2> {
         val cos = kotlin.math.cos(yawRadians)
@@ -63,10 +65,10 @@ data class OBB(
         val hd = halfExtents.z
         
         return listOf(
-            Vec2(center.x + hw * cos - hd * sin, center.z + hw * sin + hd * cos),
-            Vec2(center.x - hw * cos - hd * sin, center.z - hw * sin + hd * cos),
-            Vec2(center.x - hw * cos + hd * sin, center.z - hw * sin - hd * cos),
-            Vec2(center.x + hw * cos + hd * sin, center.z + hw * sin - hd * cos)
+            Vec2(center.x + hw * cos + hd * sin, center.z - hw * sin + hd * cos),
+            Vec2(center.x - hw * cos + hd * sin, center.z + hw * sin + hd * cos),
+            Vec2(center.x - hw * cos - hd * sin, center.z + hw * sin - hd * cos),
+            Vec2(center.x + hw * cos - hd * sin, center.z - hw * sin - hd * cos)
         )
     }
 }
@@ -105,7 +107,6 @@ sealed class SceneAction {
  * Applies actions to produce new scene states with unique IDs and proper clamping.
  */
 object RoomSceneReducer {
-    private var nextId = 1
     
     /**
      * Apply an action to the scene and return the new scene.
@@ -124,8 +125,21 @@ object RoomSceneReducer {
         }
     }
     
+    /**
+     * Generate a unique id for a new item based on existing ids in the scene.
+     * Handles loaded layouts where ids may not start from 1.
+     */
+    private fun nextItemId(scene: RoomScene): String {
+        val maxId = scene.items
+            .mapNotNull { item ->
+                item.id.removePrefix("item_").toIntOrNull()
+            }
+            .maxOrNull() ?: 0
+        return "item_${maxId + 1}"
+    }
+    
     private fun addAction(scene: RoomScene, action: SceneAction.Add): RoomScene {
-        val id = "item_${nextId++}"
+        val id = nextItemId(scene)
         val item = PlacedItem(
             id = id,
             catalogId = action.catalogId,
@@ -187,13 +201,21 @@ object RoomSceneReducer {
     
     private fun duplicateAction(scene: RoomScene, action: SceneAction.Duplicate): RoomScene {
         val source = scene.items.find { it.id == action.itemId } ?: return scene
-        val id = "item_${nextId++}"
+        val id = nextItemId(scene)
         
-        // Offset the duplicate so it doesn't overlap (move it 50cm to the right)
-        val offset = Vec3(50f, 0f, 0f)
+        // Offset the duplicate along the item's local +X axis to avoid overlap
+        val yawRadians = Math.toRadians(source.yawDegrees.toDouble()).toFloat()
+        val cos = kotlin.math.cos(yawRadians)
+        val sin = kotlin.math.sin(yawRadians)
+        
+        // Local +X offset of 0.5 m (50 cm) rotated by yaw
+        val offsetMagnitude = 0.5f
+        val offsetX = offsetMagnitude * cos
+        val offsetZ = -offsetMagnitude * sin
+        
         val duplicate = source.copy(
             id = id,
-            position = source.position + offset
+            position = source.position + Vec3(offsetX, 0f, offsetZ)
         )
         
         return scene.copy(items = scene.items + duplicate, selectedId = id)

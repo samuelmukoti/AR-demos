@@ -51,6 +51,7 @@ object LayoutCodec {
     /**
      * Load a scene from JSON string.
      * Returns Success or Error with a readable message.
+     * Validates catalogId exists, no NaN/Infinity, scale in range, and unique ids.
      * Never throws exceptions.
      */
     fun load(jsonString: String): LoadResult {
@@ -68,15 +69,52 @@ object LayoutCodec {
                 return LoadResult.Error("Invalid layout version: ${layout.version}")
             }
             
-            // Convert back to scene
-            val items = layout.items.map { itemData ->
-                PlacedItem(
-                    id = itemData.id,
-                    catalogId = itemData.catalogId,
-                    position = Vec3(itemData.position.x, itemData.position.y, itemData.position.z),
-                    yawDegrees = itemData.yawDegrees,
-                    scale = itemData.scale,
-                    mainColor = itemData.mainColor?.let { rgb(it) }
+            // Validate and convert items
+            val seenIds = mutableSetOf<String>()
+            val items = mutableListOf<PlacedItem>()
+            
+            for (itemData in layout.items) {
+                // Validate catalogId exists
+                if (FurnitureCatalog.getItem(itemData.catalogId) == null) {
+                    return LoadResult.Error("Unknown item '${itemData.catalogId}' in layout")
+                }
+                
+                // Validate id is unique
+                if (!seenIds.add(itemData.id)) {
+                    return LoadResult.Error("Duplicate item id '${itemData.id}' in layout")
+                }
+                
+                // Validate positions are finite
+                val pos = Vec3(itemData.position.x, itemData.position.y, itemData.position.z)
+                if (pos.x.isNaN() || pos.x.isInfinite() ||
+                    pos.y.isNaN() || pos.y.isInfinite() ||
+                    pos.z.isNaN() || pos.z.isInfinite()) {
+                    return LoadResult.Error("Invalid position for item '${itemData.id}'")
+                }
+                
+                // Validate yaw is finite
+                if (itemData.yawDegrees.isNaN() || itemData.yawDegrees.isInfinite()) {
+                    return LoadResult.Error("Invalid yaw for item '${itemData.id}'")
+                }
+                
+                // Validate and clamp scale
+                if (itemData.scale.isNaN() || itemData.scale.isInfinite() || itemData.scale <= 0f) {
+                    return LoadResult.Error("Invalid scale for item '${itemData.id}'")
+                }
+                val clampedScale = itemData.scale.coerceIn(0.5f, 2.0f)
+                
+                // Preserve full color including alpha
+                val color = itemData.mainColor?.let { PartColor(it) }
+                
+                items.add(
+                    PlacedItem(
+                        id = itemData.id,
+                        catalogId = itemData.catalogId,
+                        position = pos,
+                        yawDegrees = itemData.yawDegrees,
+                        scale = clampedScale,
+                        mainColor = color
+                    )
                 )
             }
             
@@ -91,7 +129,8 @@ object LayoutCodec {
     
     /**
      * Re-base a scene onto a new origin with a new yaw rotation.
-     * Keeps all pairwise distances constant.
+     * Keeps all pairwise distances constant. Rotation matches Quats.yawDegrees:
+     * an item at +X with yaw 0 rebased by 90 degrees maps to -Z with yaw 90.
      */
     fun rebase(scene: RoomScene, newOrigin: Vec3, newYawDegrees: Float): RoomScene {
         val yawRadians = Math.toRadians(newYawDegrees.toDouble()).toFloat()
@@ -99,12 +138,13 @@ object LayoutCodec {
         val sin = sin(yawRadians)
         
         val rebasedItems = scene.items.map { item ->
-            // Rotate position around origin
+            // Rotate position around origin with the same sign as Quats.yawDegrees:
+            // rx = dx*c + dz*s; rz = -dx*s + dz*c
             val dx = item.position.x
             val dz = item.position.z
             
-            val rotatedX = dx * cos - dz * sin
-            val rotatedZ = dx * sin + dz * cos
+            val rotatedX = dx * cos + dz * sin
+            val rotatedZ = -dx * sin + dz * cos
             
             // Translate to new origin
             val newPosition = Vec3(

@@ -6,23 +6,24 @@ import kotlin.math.roundToInt
 
 /**
  * Snapping utilities for grid alignment and rotation quantization.
+ * All positions are in metres (stage-local).
  */
 object Snapping {
-    private const val GRID_SIZE_CM = 5f
+    private const val GRID_SIZE_M = 0.05f
     private const val ROTATION_STEP_DEGREES = 15f
     
     /**
-     * Snap a position to the 5cm grid.
+     * Snap a position to the 5cm grid (0.05 m).
      * Returns the snapped position if snapping is enabled, otherwise the original.
+     * Y is never snapped (furniture sits on the floor).
      */
     fun snapPosition(position: Vec3, enabled: Boolean): Vec3 {
         if (!enabled) return position
         
-        val snappedX = (position.x / GRID_SIZE_CM).roundToInt() * GRID_SIZE_CM
-        val snappedY = (position.y / GRID_SIZE_CM).roundToInt() * GRID_SIZE_CM
-        val snappedZ = (position.z / GRID_SIZE_CM).roundToInt() * GRID_SIZE_CM
+        val snappedX = (position.x / GRID_SIZE_M).roundToInt() * GRID_SIZE_M
+        val snappedZ = (position.z / GRID_SIZE_M).roundToInt() * GRID_SIZE_M
         
-        return Vec3(snappedX, snappedY, snappedZ)
+        return Vec3(snappedX, position.y, snappedZ)
     }
     
     /**
@@ -68,14 +69,15 @@ object OverlapDetector {
             axes.add(Vec2(-edge.y, edge.x))
         }
         
-        // Test each axis
+        // Test each axis with epsilon tolerance for touching edges
+        val epsilon = 1e-4f
         for (axis in axes) {
             val projection1 = projectOntoAxis(corners1, axis)
             val projection2 = projectOntoAxis(corners2, axis)
             
-            // Check for gap (separating axis found)
-            if (projection1.max < projection2.min || projection2.max < projection1.min) {
-                return false // No overlap
+            // Check for gap (separating axis found) - touching counts as non-overlap
+            if (projection1.max <= projection2.min + epsilon || projection2.max <= projection1.min + epsilon) {
+                return false // No overlap (or just touching)
             }
         }
         
@@ -99,10 +101,11 @@ object OverlapDetector {
     
     /**
      * Find all IDs of items that overlap with any other item.
+     * Excludes flat items (rugs) from overlap detection.
      */
     fun overlappingIds(scene: RoomScene): Set<String> {
         val overlapping = mutableSetOf<String>()
-        val items = scene.items
+        val items = scene.items.filter { it.catalogId != "rug" }
         
         for (i in items.indices) {
             for (j in i + 1 until items.size) {

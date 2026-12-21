@@ -41,6 +41,9 @@ class RoomcraftViewModel(app: Application) : AndroidViewModel(app) {
     private val _layouts = MutableStateFlow<List<LayoutInfo>>(emptyList())
     val layouts: StateFlow<List<LayoutInfo>> = _layouts.asStateFlow()
     
+    // Gesture tracking for M1: record one undo step per gesture, not per pointer event
+    private var gestureSnapshot: RoomScene? = null
+    
     private val layoutsDir: File by lazy {
         File(app.filesDir, "layouts").apply { mkdirs() }
     }
@@ -281,15 +284,26 @@ class RoomcraftViewModel(app: Application) : AndroidViewModel(app) {
     
     /**
      * Save the current scene as a layout.
+     * Sanitizes file name and handles IO errors safely (B5).
      */
     fun saveLayout(name: String) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val jsonString = LayoutCodec.save(_scene.value, name)
-                val file = File(layoutsDir, "$name.json")
-                file.writeText(jsonString)
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val jsonString = LayoutCodec.save(_scene.value, name)
+                    // Sanitize file name: replace unsafe chars, limit length
+                    val safeName = name
+                        .replace(Regex("[^A-Za-z0-9 _-]"), "_")
+                        .take(60)
+                        .ifBlank { "layout" }
+                    val file = File(layoutsDir, "$safeName.json")
+                    file.writeText(jsonString)
+                }
+                refreshLayouts()
+            }.onFailure { error ->
+                // In a real app, emit to a snackbar flow
+                android.util.Log.e("RoomcraftVM", "Failed to save layout", error)
             }
-            refreshLayouts()
         }
     }
     
@@ -298,20 +312,29 @@ class RoomcraftViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun openLayout(fileName: String) {
         viewModelScope.launch {
-            val file = File(layoutsDir, fileName)
-            if (file.exists()) {
+            runCatching {
+                val file = File(layoutsDir, fileName)
+                if (!file.exists()) {
+                    android.util.Log.w("RoomcraftVM", "Layout file not found: $fileName")
+                    return@runCatching
+                }
+                
                 val jsonString = withContext(Dispatchers.IO) {
                     file.readText()
                 }
+                
                 when (val result = LayoutCodec.load(jsonString)) {
                     is LayoutCodec.LoadResult.Success -> {
                         _scene.value = result.scene
                         updateOverlapDetection()
                     }
                     is LayoutCodec.LoadResult.Error -> {
-                        // In a real app, show a snackbar or error state
+                        android.util.Log.e("RoomcraftVM", "Failed to load layout: ${result.message}")
+                        // In a real app, emit to a snackbar flow
                     }
                 }
+            }.onFailure { error ->
+                android.util.Log.e("RoomcraftVM", "Error opening layout", error)
             }
         }
     }
@@ -321,12 +344,16 @@ class RoomcraftViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun deleteLayout(fileName: String) {
         viewModelScope.launch {
-            val file = File(layoutsDir, fileName)
-            if (file.exists()) {
-                withContext(Dispatchers.IO) {
-                    file.delete()
+            runCatching {
+                val file = File(layoutsDir, fileName)
+                if (file.exists()) {
+                    withContext(Dispatchers.IO) {
+                        file.delete()
+                    }
+                    refreshLayouts()
                 }
-                refreshLayouts()
+            }.onFailure { error ->
+                android.util.Log.e("RoomcraftVM", "Error deleting layout", error)
             }
         }
     }
@@ -336,23 +363,81 @@ class RoomcraftViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun refreshLayouts() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                val files = layoutsDir.listFiles { f -> f.extension == "json" } ?: emptyArray()
-                val infos = files.map { file ->
-                    val content = file.readText()
-                    val name = when (val result = LayoutCodec.load(content)) {
-                        is LayoutCodec.LoadResult.Success -> result.name
-                        is LayoutCodec.LoadResult.Error -> file.nameWithoutExtension
-                    }
-                    LayoutInfo(file.name, name, file.length())
-                }.sortedBy { it.name }
-                _layouts.value = infos
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val files = layoutsDir.listFiles { f -> f.extension == "json" } ?: emptyArray()
+                    val infos = files.map { file ->
+                        val content = file.readText()
+                        val name = when (val result = LayoutCodec.load(content)) {
+                            is LayoutCodec.LoadResult.Success -> result.name
+                            is LayoutCodec.LoadResult.Error -> file.nameWithoutExtension
+                        }
+                        LayoutInfo(file.name, name, file.length())
+                    }.sortedBy { it.name }
+                    _layouts.value = infos
+                }
+            }.onFailure { error ->
+                android.util.Log.e("RoomcraftVM", "Error refreshing layouts", error)
             }
         }
     }
     
     private fun updateOverlapDetection() {
         _overlappingIds.value = OverlapDetector.overlappingIds(_scene.value)
+    }
+    
+    /**
+     * Begin a gesture (drag, rotate, scale). Takes a snapshot for M1: one undo per gesture.
+     */
+    fun beginGesture() {
+        gestureSnapshot = _scene.value
+    }
+    
+    /**
+     * Commit a gesture. Records one history entry if the scene changed.
+     */
+    fun commitGesture() {
+        val snapshot = gestureSnapshot ?: return
+        val currentScene = _scene.value
+        if (snapshot != currentScene) {
+            _history.record(snapshot)
+        }
+        gestureSnapshot = null
+    }
+    
+    /**
+     * Move an item with gesture support (no history record, caller handles via begin/commit).
+     */
+    fun moveItemInGesture(itemId: String, newPosition: Vec3) {
+        val oldScene = _scene.value
+        val snappedPos = Snapping.snapPosition(newPosition, _snappingEnabled.value)
+        val action = SceneAction.Move(itemId, snappedPos)
+        val newScene = RoomSceneReducer.reduce(oldScene, action)
+        _scene.value = newScene
+        updateOverlapDetection()
+    }
+    
+    /**
+     * Rotate an item with gesture support (no history record, caller handles via begin/commit).
+     */
+    fun rotateItemInGesture(itemId: String, newYawDegrees: Float) {
+        val oldScene = _scene.value
+        val snappedYaw = Snapping.snapYaw(newYawDegrees, _snappingEnabled.value)
+        val action = SceneAction.Rotate(itemId, snappedYaw)
+        val newScene = RoomSceneReducer.reduce(oldScene, action)
+        _scene.value = newScene
+        updateOverlapDetection()
+    }
+    
+    /**
+     * Scale an item with gesture support (no history record, caller handles via begin/commit).
+     */
+    fun scaleItemInGesture(itemId: String, newScale: Float) {
+        val oldScene = _scene.value
+        val action = SceneAction.Scale(itemId, newScale)
+        val newScene = RoomSceneReducer.reduce(oldScene, action)
+        _scene.value = newScene
+        updateOverlapDetection()
     }
 }
 
