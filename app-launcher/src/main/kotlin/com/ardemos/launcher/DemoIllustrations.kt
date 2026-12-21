@@ -157,4 +157,40 @@ object DemoIllustrations {
             }
         }
     }
+
+    /** Kitewake: a folded paper swift banking over three sky ribbons, streamer trailing. */
+    @Composable
+    fun foldedWing(accent: Color, modifier: Modifier = Modifier) {
+        Canvas(modifier) {
+            val w = size.width
+            val h = size.height
+            // Three ribbons curving away.
+            for (lane in -1..1) {
+                val ribbon = Path().apply {
+                    moveTo(w * 0.05f, h * (0.86f + lane * 0.04f))
+                    cubicTo(w * 0.35f, h * (0.70f + lane * 0.04f), w * 0.65f, h * (0.95f + lane * 0.04f), w * 0.95f, h * (0.78f + lane * 0.04f))
+                }
+                drawPath(ribbon, Color(0xFFFFF3D6).copy(alpha = 0.85f), style = Stroke(width = h * 0.03f))
+                drawPath(ribbon, Color(0xFF46F6FF), style = Stroke(width = 1.5f))
+            }
+            val cx = w * 0.5f
+            val cy = h * 0.42f
+            val s = h * 0.32f
+            // Wings with gold leading edges.
+            val left = Path().apply { moveTo(cx, cy); lineTo(cx - s * 1.5f, cy - s * 0.55f); lineTo(cx - s * 0.35f, cy + s * 0.3f); close() }
+            val right = Path().apply { moveTo(cx, cy); lineTo(cx + s * 1.5f, cy - s * 0.75f); lineTo(cx + s * 0.35f, cy + s * 0.3f); close() }
+            drawPath(left, Color(0xFFC6ACFF))
+            drawPath(right, Color(0xFFBFE8FF))
+            drawLine(accent, Offset(cx, cy), Offset(cx - s * 1.5f, cy - s * 0.55f), strokeWidth = 4f)
+            drawLine(accent, Offset(cx, cy), Offset(cx + s * 1.5f, cy - s * 0.75f), strokeWidth = 4f)
+            // Faceted body, beak and skates.
+            val body = Path().apply { moveTo(cx - s * 0.22f, cy - s * 0.1f); lineTo(cx + s * 0.22f, cy - s * 0.1f); lineTo(cx + s * 0.14f, cy + s * 0.55f); lineTo(cx - s * 0.14f, cy + s * 0.55f); close() }
+            drawPath(body, Color(0xFFFFF3D6))
+            drawPath(Path().apply { moveTo(cx - s * 0.07f, cy - s * 0.1f); lineTo(cx + s * 0.07f, cy - s * 0.1f); lineTo(cx, cy - s * 0.38f); close() }, accent)
+            drawLine(Color(0xFF46F6FF), Offset(cx - s * 0.2f, cy + s * 0.62f), Offset(cx + s * 0.2f, cy + s * 0.62f), strokeWidth = 4f)
+            // Forked streamer.
+            drawLine(Color(0xFFFF6579), Offset(cx - s * 0.05f, cy + s * 0.5f), Offset(cx - s * 0.6f, cy + s * 1.05f), strokeWidth = 5f)
+            drawLine(accent, Offset(cx + s * 0.05f, cy + s * 0.5f), Offset(cx + s * 0.35f, cy + s * 1.0f), strokeWidth = 4f)
+        }
+    }
 }

@@ -10,6 +10,7 @@
         <package android:name="com.samuelmukoti.ardemos.roomcraft" />
         <package android:name="com.samuelmukoti.ardemos.spotlight" />
         <package android:name="com.samuelmukoti.ardemos.orbitdash" />
+        <package android:name="com.samuelmukoti.ardemos.kitewake" />
     </queries>
 
     <application

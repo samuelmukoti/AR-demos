@@ -143,7 +143,13 @@ fun XrRunnerStage(vm: KitewakeViewModel, modeState: DemoModeState) {
     LaunchedEffect(pool, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) withFrameNanos { n ->
-                if (pool.ready) { controller.onFrame(n, driver); pool.apply(controller.frame) }
+                if (pool.ready) {
+                    val t0 = System.nanoTime()
+                    if (controller.onFrame(n, driver)) {
+                        pool.apply(controller.frame)
+                        controller.reportWork(System.nanoTime() - t0, n)
+                    }
+                }
             }
         }
     }

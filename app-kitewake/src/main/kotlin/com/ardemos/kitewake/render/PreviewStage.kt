@@ -118,9 +118,11 @@ fun PreviewStage(
                 frameRatePolicy = FrameRatePolicy.Continuous(),
                 onFrame = { nanos ->
                     if (controller.stage != PlayUi.Stage.SETUP) orbit.yaw *= 0.85f
-                    controller.onFrame(nanos, driver)
-                    pool.offsetX = 0f
-                    pool.apply(controller.frame)
+                    val t0 = System.nanoTime()
+                    if (controller.onFrame(nanos, driver)) {
+                        pool.apply(controller.frame)
+                        controller.reportWork(System.nanoTime() - t0, nanos)
+                    }
                     updateCamera()
                 },
             ) {

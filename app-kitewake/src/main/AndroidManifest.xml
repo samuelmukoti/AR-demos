@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Camera only for phone AR; requested at runtime when AR is chosen. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Kitewake is fully offline: drop the network permission libraries merge in. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <!-- Android XR grants, requested only in XR mode and only for opted-in features. -->
     <uses-permission android:name="android.permission.HAND_TRACKING" />
     <uses-permission android:name="android.permission.HEAD_TRACKING" />

@@ -147,8 +147,11 @@ fun ArStage(
                     }
                 }
                 if (anchor != null) {
-                    controller.onFrame(System.nanoTime(), driver)
-                    pool.apply(controller.frame)
+                    val t0 = System.nanoTime()
+                    if (controller.onFrame(t0, driver)) {
+                        pool.apply(controller.frame)
+                        controller.reportWork(System.nanoTime() - t0, t0)
+                    }
                 }
             },
             onCameraPermissionStateChanged = { perm ->

@@ -197,4 +197,21 @@ class RunControllerTest {
         assertEquals(PlayUi.Stage.IDLE, c.stage)
         assertTrue(c.onFrame(now + frame, driver))
     }
+
+    @Test
+    fun sustainedOverBudgetFramesDegradeCosmeticsInOrder() {
+        val c = RunController(Sink())
+        var t = 0L
+        // Cheap frames never degrade.
+        repeat(600) { t += frame; c.reportWork(1_000_000L, t) }
+        assertEquals(0, c.degradeLevel)
+        // 8 ms of work per frame for well over 2 s: sparks go first, then scenery, then the ghost.
+        repeat(400) { t += frame; c.reportWork(8_000_000L, t) }
+        assertTrue(c.degradeLevel >= 1)
+        assertFalse(c.settings.sparks)
+        repeat(2000) { t += frame; c.reportWork(8_000_000L, t) }
+        assertEquals(3, c.degradeLevel)
+        assertEquals(0.5f, c.settings.sceneryFraction)
+        assertFalse(c.settings.showGhost)
+    }
 }

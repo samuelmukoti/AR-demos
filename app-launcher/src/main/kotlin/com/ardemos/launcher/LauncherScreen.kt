@@ -166,6 +166,7 @@ private fun DemoCard(demo: DemoEntry, capabilities: DeviceCapabilities) {
                     "Roomcraft" -> DemoIllustrations.sofaTopDown(demo.accent, Modifier.fillMaxSize(0.8f))
                     "Spotlight" -> DemoIllustrations.spotlightCone(demo.accent, Modifier.fillMaxSize(0.8f))
                     "Orbit Dash" -> DemoIllustrations.curvedPanels(demo.accent, Modifier.fillMaxSize(0.8f))
+                    "Kitewake" -> DemoIllustrations.foldedWing(demo.accent, Modifier.fillMaxSize(0.8f))
                 }
             }
             

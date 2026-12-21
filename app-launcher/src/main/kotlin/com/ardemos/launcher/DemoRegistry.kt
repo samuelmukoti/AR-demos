@@ -3,7 +3,7 @@ package com.ardemos.launcher
 import androidx.compose.ui.graphics.Color
 
 /**
- * Registry of the four AR/XR demos. Pure Kotlin, no Android dependencies.
+ * Registry of the five AR/XR demos. Pure Kotlin, no Android dependencies.
  * Each entry has a unique package name and a pitch under 80 characters.
  */
 data class DemoEntry(
@@ -47,6 +47,14 @@ object DemoRegistry {
             pitch = "A mission-control wall of live panels around you.",
             accent = Color(0xFF7CF7FF),
             chips = listOf("Spatial panels", "Live data", "Headset-first"),
+            badges = listOf("AR", "Preview", "Spatial"),
+        ),
+        DemoEntry(
+            name = "Kitewake",
+            packageName = "com.samuelmukoti.ardemos.kitewake",
+            pitch = "Skate the sky ribbons and outrun a paper storm.",
+            accent = Color(0xFFFFD450),
+            chips = listOf("Hands", "Look steering", "Daily run"),
             badges = listOf("AR", "Preview", "Spatial"),
         ),
     )

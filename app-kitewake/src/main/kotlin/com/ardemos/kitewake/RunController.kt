@@ -234,7 +234,38 @@ class RunController(
             newBest = result.ranked && result.score > prev, frozen = false, teach = null)
     }
 
+    // Frame budget: p95 of simulation + transform submission per frame.
+    private val workNs = LongArray(BUDGET_WINDOW)
+    private var workCount = 0
+    private var overSinceNs = -1L
+    /** 0 = full detail; 1 = no sparks; 2 = half scenery; 3 = no ghost. Never culls gates. */
+    var degradeLevel = 0; private set
+
+    /**
+     * Renderers report how long the run step plus transform submission took this frame. If the
+     * p95 stays above budget for 2 s, drop sparks, then half the scenery, then the ghost.
+     */
+    fun reportWork(workNanos: Long, nowNs: Long) {
+        workNs[workCount % BUDGET_WINDOW] = workNanos
+        workCount++
+        if (workCount < BUDGET_WINDOW || workCount % 15 != 0 || degradeLevel >= 3) return
+        val sorted = workNs.copyOf().also { it.sort() }
+        val p95 = sorted[(BUDGET_WINDOW * 95) / 100]
+        if (p95 <= BUDGET_NS) { overSinceNs = -1L; return }
+        if (overSinceNs < 0) { overSinceNs = nowNs; return }
+        if (nowNs - overSinceNs < 2_000_000_000L) return
+        degradeLevel++
+        when (degradeLevel) {
+            1 -> settings.sparks = false
+            2 -> settings.sceneryFraction = 0.5f
+            else -> settings.showGhost = false
+        }
+        overSinceNs = -1L; workCount = 0
+    }
+
     companion object {
+        const val BUDGET_WINDOW = 120
+        const val BUDGET_NS = 5_000_000L
         const val HUD_EVERY_TICKS = 6
         const val BEAT_NS = 700_000_000L
         const val COUNTDOWN_NS = 3 * BEAT_NS

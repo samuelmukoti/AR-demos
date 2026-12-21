@@ -26,3 +26,6 @@ One line each. Pragmatic calls made during implementation, and anything cut.
 - XR: look calibration shows the gold beacon at centre, then left and right at 1.5× the fork-beacon offset, 400 ms each; a failure restarts from centre rather than disabling look.
 - XR: HUD and control panel offsets (HUD +300 dp up, controls −330 dp down) and the pad offset (0.32 m below and 0.15 m nearer than the recommended content box centre) are first guesses that need tuning on an Aura.
 - XR: hand joints are read from `Hand.state.value` on every `session.state` update and timed with `CoreState.timeMark`; a 2 s window with no tracked hand marks Hands as "Not seen" in the status line without disabling the feature.
+- App: the merged manifest gained INTERNET from a rendering/AR dependency; it is removed with `tools:node="remove"` so the app stays offline as planned. ACCESS_NETWORK_STATE and WAKE_LOCK from libraries are left in place.
+- App: frame-budget fallback measures simulation + transform submission per frame (p95 over 120 frames, 5 ms budget) and degrades sparks → half scenery → ghost after 2 s over budget; it never removes gates.
+- Hub: Kitewake card added (gold accent, folded-wing illustration); Hub bumped to 0.2.0 / code 2. The README points to building the 0.2.0 APKs from source until a release is cut (no tag or release was created).

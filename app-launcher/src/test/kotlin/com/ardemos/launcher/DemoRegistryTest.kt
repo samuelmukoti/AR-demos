@@ -7,8 +7,8 @@ import org.junit.Test
 class DemoRegistryTest {
     
     @Test
-    fun `registry has exactly 4 entries`() {
-        assertEquals(4, DemoRegistry.all.size)
+    fun `registry has exactly 5 entries`() {
+        assertEquals(5, DemoRegistry.all.size)
     }
     
     @Test
@@ -42,5 +42,6 @@ class DemoRegistryTest {
         assertTrue(packages.contains("com.samuelmukoti.ardemos.roomcraft"))
         assertTrue(packages.contains("com.samuelmukoti.ardemos.spotlight"))
         assertTrue(packages.contains("com.samuelmukoti.ardemos.orbitdash"))
+        assertTrue(packages.contains("com.samuelmukoti.ardemos.kitewake"))
     }
 }
