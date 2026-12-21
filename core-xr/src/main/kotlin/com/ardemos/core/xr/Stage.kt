@@ -120,6 +120,8 @@ data class StageConfig(
      * Preview camera. Two-finger gestures go to onTransform when one is supplied.
      */
     val dragModels: Boolean = false,
+    /** With [dragModels], also send drags that start on empty space to onDrag (e.g. a turntable). */
+    val dragEmptySpace: Boolean = false,
     /** Shows the AR plane visualiser while the stage is not yet placed. */
     val showPlanes: Boolean = true,
 )

@@ -145,7 +145,7 @@ private suspend fun PointerInputScope.stageGestures(
     val down = awaitFirstDown(requireUnconsumed = true)
     val startRay = rayAt(down.position)
     val startPick = startRay?.let { StageMath.pick(models(), it) }
-    val modelDrag = config().dragModels && callbacks().onDrag != null
+    val modelDrag = config().dragModels && callbacks().onDrag != null && (startPick != null || config().dragEmptySpace)
     var moved = 0f
     var dragging = false
     var multi = false

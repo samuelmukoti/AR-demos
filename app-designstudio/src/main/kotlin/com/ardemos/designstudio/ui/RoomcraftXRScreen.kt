@@ -18,6 +18,9 @@ import androidx.xr.compose.subspace.layout.SubspaceModifier
 import androidx.xr.compose.subspace.layout.height
 import androidx.xr.compose.subspace.layout.width
 import com.ardemos.core.xr.*
+import com.ardemos.core.logic.Quats
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.automirrored.rounded.Redo
 import com.ardemos.roomcraft.logic.FurnitureCatalog
 import com.ardemos.roomcraft.logic.PlacedItem
 import com.ardemos.roomcraft.logic.RoomScene
@@ -81,61 +84,66 @@ fun RoomcraftXRScreen(
                         onLoadStarter = { name -> viewModel.loadStarterLayout(name) }
                     )
                 }
-            )
+            ),
+            XrPanelSpec(
+                key = "controls",
+                width = 760.dp,
+                height = 120.dp,
+                x = 0.dp,
+                y = (-360).dp,
+                z = (-120).dp,
+                content = {
+                    XrControlsBar(
+                        hasSelection = scene.selectedId != null,
+                        canUndo = viewModel.canUndo(),
+                        canRedo = viewModel.canRedo(),
+                        onRotate = { delta ->
+                            scene.items.firstOrNull { it.id == scene.selectedId }?.let { viewModel.rotateItem(it.id, it.yawDegrees + delta) }
+                        },
+                        onScale = { f ->
+                            scene.items.firstOrNull { it.id == scene.selectedId }?.let { viewModel.scaleItem(it.id, it.scale * f) }
+                        },
+                        onDeselect = { viewModel.selectItem(null); viewModel.selectCatalogItem(null) },
+                        onUndo = viewModel::undo,
+                        onRedo = viewModel::redo,
+                        onPhoneView = { modeState.select(DemoMode.PREVIEW) },
+                    )
+                }
+            ),
         )
     ) {
-        // DemoStage in XR mode - rendered at dollhouse scale on the pad
+        // DemoStage in XR mode: the room as a dollhouse on the pad (positions AND sizes scaled).
         DemoStage(
             mode = DemoMode.XR,
-            models = scene.items.map { item ->
-                val catalogItem = FurnitureCatalog.getItem(item.catalogId)
-                if (catalogItem != null) {
-                    val model = if (item.mainColor != null) {
-                        catalogItem.withColor(item.mainColor!!)
-                    } else {
-                        catalogItem.model
-                    }
-                    
-                    PlacedModel(
-                        key = item.id,
-                        model = model,
-                        pose = com.ardemos.core.logic.Pose3(item.position),
-                        scale = item.scale * 0.25f, // Dollhouse scale for XR pad
-                        highlightedParts = if (item.id == scene.selectedId) setOf("all") else emptySet(),
-                        pickable = true
-                    )
-                } else null
-            }.filterNotNull(),
+            models = scene.items.mapNotNull { item ->
+                val catalogItem = FurnitureCatalog.getItem(item.catalogId) ?: return@mapNotNull null
+                val model = item.mainColor?.let { catalogItem.withColor(it) } ?: catalogItem.model
+                PlacedModel(
+                    key = item.id,
+                    model = model,
+                    pose = com.ardemos.core.logic.Pose3(item.position * XR_DOLLHOUSE, Quats.yawDegrees(item.yawDegrees)),
+                    scale = item.scale * XR_DOLLHOUSE,
+                    highlightedParts = if (item.id == scene.selectedId) model.parts.map { it.id }.toSet() else emptySet(),
+                    highlightColor = if (item.id in overlappingIds) 0xFFFF5C7A.toInt() else 0xFF7CF7FF.toInt(),
+                )
+            },
             modifier = Modifier.fillMaxSize(),
             state = stage,
-            config = StageConfig(
-                dragModels = true,
-                xrPadRadius = 0.6f,
-                xrAnchorToTables = true,
-                xrAnchorToFloors = true
-            ),
-            onPick = { pick ->
-                // Pinch picked an item
-                viewModel.selectItem(pick.modelKey)
-            },
-            onSurfaceTap = { point ->
-                // Tap on ground - place selected item or add measure point
+            config = StageConfig(xrPadRadius = 0.55f, xrAnchorToTables = true, xrAnchorToFloors = true),
+            onPick = { pick -> viewModel.selectItem(pick.modelKey) },
+            onSurfaceTap = { padPoint ->
+                // A pinch on the pad places the armed catalog item, or moves the selected item there.
+                val roomPoint = padPoint / XR_DOLLHOUSE
                 val catalogId = selectedCatalogId
-                if (catalogId != null) {
-                    viewModel.placeItem(catalogId, point)
+                val selected = scene.selectedId
+                when {
+                    catalogId != null -> viewModel.placeItem(catalogId, roomPoint)
+                    selected != null -> viewModel.moveItem(selected, roomPoint)
                 }
             },
-            onDrag = { drag ->
-                // Drag to move selected item
-                val selectedId = scene.selectedId
-                if (selectedId != null && drag.surfacePoint != null) {
-                    val point = drag.surfacePoint!!
-                    viewModel.moveItem(selectedId, point)
-                }
-            }
         )
     }
-    
+
     // Dialogs
     if (showSaveDialog) {
         SaveLayoutDialog(
@@ -284,6 +292,38 @@ private fun InspectorLayoutPanel(
             Icon(Icons.Rounded.DeleteForever, null)
             Spacer(Modifier.width(4.dp))
             Text("Clear All")
+        }
+    }
+}
+private const val XR_DOLLHOUSE = 0.12f
+
+/** Bottom control strip on XR: rotate, scale, deselect, undo/redo, and back to the flat view. */
+@Composable
+private fun XrControlsBar(
+    hasSelection: Boolean,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onRotate: (Float) -> Unit,
+    onScale: (Float) -> Unit,
+    onDeselect: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onPhoneView: () -> Unit,
+) {
+    GlassCard(Modifier.fillMaxSize(), corner = 40.dp, padding = 14.dp) {
+        Row(
+            Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassIconButton(Icons.Rounded.RotateLeft, "Rotate left", onClick = { onRotate(-15f) }, enabled = hasSelection)
+            GlassIconButton(Icons.Rounded.RotateRight, "Rotate right", onClick = { onRotate(15f) }, enabled = hasSelection)
+            GlassIconButton(Icons.Rounded.ZoomOut, "Smaller", onClick = { onScale(0.9f) }, enabled = hasSelection)
+            GlassIconButton(Icons.Rounded.ZoomIn, "Bigger", onClick = { onScale(1.1f) }, enabled = hasSelection)
+            GlassIconButton(Icons.Rounded.Close, "Deselect", onClick = onDeselect)
+            GlassIconButton(Icons.AutoMirrored.Rounded.Undo, "Undo", onClick = onUndo, enabled = canUndo)
+            GlassIconButton(Icons.AutoMirrored.Rounded.Redo, "Redo", onClick = onRedo, enabled = canRedo)
+            Chip("Flat view", onClick = onPhoneView, icon = Icons.Rounded.PhoneAndroid)
         }
     }
 }

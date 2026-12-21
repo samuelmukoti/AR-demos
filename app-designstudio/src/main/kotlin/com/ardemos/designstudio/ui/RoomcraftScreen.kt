@@ -162,7 +162,9 @@ fun RoomcraftScreen(
                 }
             }
         },
-        onTransform = { transform ->
+        onArUnavailable = { modeState.select(com.ardemos.core.xr.DemoMode.PREVIEW) },
+        // Twist/pinch edit the selection; with nothing selected they orbit and zoom the Preview camera.
+        onTransform = if (scene.selectedId == null) null else { transform ->
             // Two-finger gesture: rotate and scale selected item
             // B4: accumulate raw yaw, snap only on output
             val selectedId = scene.selectedId

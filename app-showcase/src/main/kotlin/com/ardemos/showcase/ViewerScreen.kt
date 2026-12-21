@@ -84,7 +84,8 @@ fun ViewerScreen(
         groundRadius = 0.5f,
         groundColor = 0xFF1B2333.toInt(),
         groundRingColor = 0xFF3A4A66.toInt(),
-        dragModels = true  // B3: enable drag-to-spin
+        dragModels = true,  // B3: enable drag-to-spin
+        dragEmptySpace = true,
     )
     
     if (modeState.mode == DemoMode.XR && isSpatial()) {
