@@ -3,14 +3,14 @@ package com.ardemos.launcher
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import com.ardemos.core.xr.DemoMode
-import com.ardemos.core.xr.DemoStage
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.graphics.Color
+import com.ardemos.core.xr.sample.StageSampleScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            DemoStage(DemoMode.PREVIEW)
-        }
+        enableEdgeToEdge()
+        setContent { StageSampleScreen("XR Demo Hub", Color(0xFFB18CFF)) }
     }
 }

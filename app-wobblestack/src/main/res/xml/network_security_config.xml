@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The online mode talks to a self-hosted relay, usually on a LAN (ws://192.168.x.x:8080).
+     Only game moves travel over it, so cleartext is allowed; use wss:// for public relays. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
