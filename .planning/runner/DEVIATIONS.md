@@ -14,3 +14,9 @@ One line each. Pragmatic calls made during implementation, and anything cut.
 - Engine: pinch is also suppressed while the hand is displaced more than 35 mm from rest (plan: "palm within 35 mm of rest"), and while a flick is latched.
 - Recipes: the visible-part budget is computed as all always-on pools + 4 obstacle rows of the heaviest template + 12 of the heaviest reward + one floater variant = 198 parts (≤ 200); spools and capsules are 2 parts each and masts 1 part to fit.
 - Recipes: 91 pooled roots in total (≤ 96).
+- App: M2 (Preview) and M3 (phone AR) landed in one commit, because the stage dispatcher, HUD and AR placement share the same files; both gates were run on that commit.
+- App: on ARCore phones the game opens in Preview with AR one tap away (ModeSwitcher), like Spotlight; AR placement adds friction to a quick retry loop. XR devices still start spatial.
+- App: swipes fire as soon as they pass 32 dp with 1.25× dominance inside 350 ms, instead of on lift-off, for lower latency; one swipe per pointer.
+- App: tapping a spool's projected icon to focus it works in Preview; in AR and XR the Focus button (and gaze in XR) targets the nearest eligible spool instead.
+- App: arrow buttons are off by default on phones (swipe is primary) and can be enabled in Settings or the pause card; they are always shown in the XR control panel.
+- App: the countdown is three 0.7 s beats driven by the renderer's frame clock; the simulation does not tick during it.

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kitewake</string>
+    <string name="tagline">Skate the sky ribbons. Weave the spools. Outrun the paper squall.</string>
+    <string name="free_flight">Free Flight</string>
+    <string name="free_flight_sub">A fresh wind every run</string>
+    <string name="daily">Daily Wind</string>
+    <string name="daily_sub">Same course for everyone today</string>
+    <string name="training">Training flight</string>
+    <string name="training_sub">Replay the first-minute lesson</string>
+    <string name="settings">Settings</string>
+    <string name="retry">Retry</string>
+    <string name="new_wind">New wind</string>
+    <string name="home">Home</string>
+    <string name="resume">Resume</string>
+    <string name="pause">Pause</string>
+    <string name="paused">Paused</string>
+    <string name="power">Power</string>
+    <string name="skip_training">Skip training</string>
+    <string name="caught">Caught by the squall</string>
+    <string name="best">Best</string>
+    <string name="new_best">New best!</string>
+    <string name="mission">Today\'s mission</string>
+    <string name="mission_done">Mission stamped</string>
+    <string name="longest_chain">Longest chain</string>
+    <string name="unranked">Training run · unranked</string>
+    <string name="setting_mute">Mute sound</string>
+    <string name="setting_haptics">Haptics</string>
+    <string name="setting_larger_cues">Larger cues</string>
+    <string name="setting_reduced_motion">Reduce motion</string>
+    <string name="setting_left_handed">Left-handed controls</string>
+    <string name="setting_seated">Seated small-motion hands</string>
+    <string name="setting_buttons">On-screen arrows</string>
+    <string name="setting_tilt">Tilt to steer (Preview)</string>
+    <string name="setting_ghost">Show best-run ghost</string>
+    <string name="ar_unavailable">AR is not available here, so you are playing in Preview.</string>
+    <string name="camera_denied">Camera access was declined, so you are playing in Preview.</string>
+    <string name="xr_unavailable">The spatial session is unavailable. Retry, or play in Preview.</string>
+    <string name="place_ar">Tap your table to lay down the course</string>
+    <string name="scan_ar">Move your phone slowly to find a table</string>
+    <string name="tracking_lost">Tracking lost · point back at the course</string>
+    <string name="hand_lost">Hand out of view · show your open palm to continue</string>
+    <string name="gap_pause">Paused while the game was not visible</string>
+</resources>
