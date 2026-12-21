@@ -75,11 +75,24 @@ private fun geometryKey(model: Model, highlighted: Set<String>, highlightColor: 
 private fun sha1(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
 
-private fun renderModel(pm: PlacedModel): Model =
-    if (pm.highlightedParts.isEmpty()) pm.model
-    else pm.model.copy(parts = pm.model.parts.map {
-        if (it.id in pm.highlightedParts) it.copy(color = PartColor(pm.highlightColor), emissive = true) else it
-    })
+/**
+ * Optical see-through displays (XREAL Aura) cannot show black: dark surfaces become invisible.
+ * Lift dark colours towards a cool light grey so every part stays visible against the room.
+ */
+internal fun liftForOpticalSeeThrough(c: PartColor): PartColor {
+    val r = (c.argb shr 16) and 0xFF; val g = (c.argb shr 8) and 0xFF; val b = c.argb and 0xFF
+    val luma = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
+    if (luma >= 0.35f) return c
+    val t = (0.35f - luma) / 0.35f * 0.6f // up to 60% towards the lift colour
+    fun mix(x: Int, y: Int) = (x + (y - x) * t).toInt().coerceIn(0, 255)
+    val a = (c.argb ushr 24) and 0xFF
+    return PartColor((a shl 24) or (mix(r, 0xB8) shl 16) or (mix(g, 0xC6) shl 8) or mix(b, 0xE0))
+}
+
+private fun renderModel(pm: PlacedModel): Model = pm.model.copy(parts = pm.model.parts.map {
+    if (it.id in pm.highlightedParts) it.copy(color = PartColor(pm.highlightColor), emissive = true)
+    else if (it.emissive) it else it.copy(color = liftForOpticalSeeThrough(it.color))
+})
 
 /** Tracks pinch DOWN → UP so only short, still pinches count as taps (not drags or pad moves). */
 private class TapFilter {

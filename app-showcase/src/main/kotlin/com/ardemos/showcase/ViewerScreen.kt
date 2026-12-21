@@ -87,6 +87,11 @@ fun ViewerScreen(
         dragModels = true  // B3: enable drag-to-spin
     )
     
+    if (modeState.mode == DemoMode.XR && isSpatial()) {
+        XrViewer(viewModel, uiState, modeState, stageState, placedModels, config, onBack, onShowBag)
+        return
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         DemoStage(
             mode = modeState.mode,
@@ -324,7 +329,7 @@ fun PartLabelsOverlay(
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
-                    part.id,  // M11: TODO add displayName to parts
+                    prettyPartName(part.id),
                     style = MaterialTheme.typography.labelSmall,
                     color = Suite.palette.onGlass
                 )
@@ -376,8 +381,9 @@ fun BottomSheet(
                         Icons.Rounded.CompareArrows,
                         "Compare",
                         onClick = {
-                            // Open a picker for the second product
-                            viewModel.navigateToScreen(SpotlightUiState.Screen.COMPARE)
+                            // Compare with the next product in the catalog (Compare lets you switch).
+                            val others = uiState.products.filter { it.id != uiState.selectedProduct.id }
+                            others.firstOrNull()?.let { viewModel.enableCompareMode(it) }
                         }
                     )
                     GlassIconButton(
@@ -505,3 +511,7 @@ fun BottomSheet(
         }
     }
 }
+/** "left_cup" / "leftCup" -> "Left cup". */
+internal fun prettyPartName(id: String): String =
+    id.replace(Regex("([a-z])([A-Z])"), "$1 $2").replace('_', ' ').replace('-', ' ')
+        .lowercase().replaceFirstChar { it.uppercase() }

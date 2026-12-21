@@ -126,7 +126,10 @@ fun DemoStage(
 ) {
     val callbacks = StageCallbacks(onPick, onSurfaceTap, onDrag, onTransform)
     when (mode) {
-        DemoMode.XR -> XrStage(models, config, state, callbacks)
+        // Before Full Space is granted (or after the user returns to Home Space) the app is a
+        // flat panel: show Preview there rather than an empty window.
+        DemoMode.XR -> if (isSpatial()) XrStage(models, config, state, callbacks)
+            else PreviewStage(models, config, state, callbacks, modifier, overlay)
         DemoMode.AR -> ArStage(models, config, state, callbacks, onArUnavailable, modifier, overlay)
         DemoMode.PREVIEW -> PreviewStage(models, config, state, callbacks, modifier, overlay)
     }
