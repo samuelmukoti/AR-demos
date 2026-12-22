@@ -31,20 +31,18 @@ Each app picks its presentation at runtime:
 
 ## Install
 
-Download the APKs from the [latest release](https://github.com/samuelmukoti/AR-demos/releases/latest)
-and sideload them:
+Download the APKs and sideload them. Kitewake and the updated Hub (which lists Kitewake) are in
+[v0.2.0](https://github.com/samuelmukoti/AR-demos/releases/tag/v0.2.0); the other four apps are
+unchanged and stay in [v0.1.0](https://github.com/samuelmukoti/AR-demos/releases/tag/v0.1.0):
 
 ```bash
-adb install -r Wobblestack-0.1.0.apk
-adb install -r Roomcraft-0.1.0.apk
-adb install -r Spotlight-0.1.0.apk
-adb install -r OrbitDash-0.1.0.apk
-adb install -r XR-Demo-Hub-0.1.0.apk
+adb install -r Kitewake-0.2.0.apk        # v0.2.0
+adb install -r XR-Demo-Hub-0.2.0.apk     # v0.2.0, updates the 0.1.0 Hub in place
+adb install -r Wobblestack-0.1.0.apk     # v0.1.0
+adb install -r Roomcraft-0.1.0.apk       # v0.1.0
+adb install -r Spotlight-0.1.0.apk       # v0.1.0
+adb install -r OrbitDash-0.1.0.apk       # v0.1.0
 ```
-
-Kitewake and the updated Hub (0.2.0, which lists Kitewake) are not in the v0.1 release yet. Build
-them from source (see Build) and install `app-kitewake/build/outputs/apk/release/app-kitewake-release.apk`
-and `app-launcher/build/outputs/apk/release/app-launcher-release.apk` the same way.
 
 On XREAL Aura, enable developer mode on the compute puck, connect over USB, and use `adb install`
 the same way.
